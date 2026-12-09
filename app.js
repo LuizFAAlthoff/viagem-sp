@@ -59,8 +59,8 @@
   function baseStops(day) { return variant(day) === "alt" ? day.alt : day.stops; }
   function baseStart(day) { return variant(day) === "alt" ? day.altStart : day.start; }
   // Mudanças feitas no site ficam no navegador (localStorage), por dia e por variante.
-  function editKey(day) { return "roteiro:" + day.id + ":" + variant(day); }
-  function startKey(day) { return "inicio:" + day.id + ":" + variant(day); }
+  function editKey(day) { return "roteiro2:" + day.id + ":" + variant(day); }
+  function startKey(day) { return "inicio2:" + day.id + ":" + variant(day); }
   function activeStops(day) {
     try { var v = localStorage.getItem(editKey(day)); if (v) return JSON.parse(v); } catch (e) { /* ignora */ }
     return baseStops(day);
@@ -441,8 +441,13 @@
     var prev = DAYS[idx - 1], next = DAYS[idx + 1];
     var located = rows.filter(function (r) { return r.s.p; });
     var placeCount = rows.filter(function (r) { return r.s.p && r.s.kind !== "home" && r.s.kind !== "hub"; }).length;
-    var walk = 0, drive = 0;
-    rows.forEach(function (r) { if (r.travel && r.travel.mode) { if (r.travel.mode === "foot") walk += r.travel.dist || 0; else drive += r.travel.dist || 0; } });
+    var walk = 0, drive = 0, ride = 0;
+    rows.forEach(function (r) {
+      if (!r.travel || !r.travel.mode) return;
+      if (r.travel.mode === "foot") walk += r.travel.dist || 0;
+      else if (r.travel.mode === "transit") ride += r.travel.mins;
+      else drive += r.travel.dist || 0;
+    });
     var last = rows[rows.length - 1];
     var endT = last.depart != null ? last.depart : last.arrive;
     var anyLate = rows.some(function (r) { return r.late; });
@@ -457,6 +462,7 @@
       '<div class="chips"><span class="chip">' + hhmm(toMin(activeStart(day))) + "–" + hhmm(endT) + "</span>" +
       (placeCount ? '<span class="chip">' + placeCount + (placeCount > 1 ? " paradas" : " parada") + "</span>" : "") +
       (walk > 300 ? '<span class="chip">🚶 ' + dist(walk) + "</span>" : "") +
+      (ride ? '<span class="chip">🚆 ' + dur(ride) + "</span>" : "") +
       (drive > 300 ? '<span class="chip">🚗 ' + dist(drive) + "</span>" : "") +
       (anyLate ? '<span class="chip warn">horário apertado</span>' : "") +
       (loading ? '<span class="chip">calculando rotas…</span>' : "") + "</div></div>";
@@ -580,7 +586,7 @@
     var inDays = Object.keys(PLACE_NAME).filter(function (k) { return !OPTIONS.some(function (o) { return o.p === k; }); })
       .sort(function (a, b) { return PLACE_NAME[a].localeCompare(PLACE_NAME[b]); });
     h += '<optgroup label="Lugares de outros dias">' + inDays.map(function (k) { return '<option value="p:' + k + '">' + esc(PLACE_NAME[k]) + "</option>"; }).join("") + "</optgroup>";
-    h += '<optgroup label="Base"><option value="p:santoandre">Santo André (casa)</option></optgroup>';
+    h += '<optgroup label="Base"><option value="p:casa">Casa</option></optgroup>';
     return h;
   }
   function wireEdit(day) {
@@ -604,7 +610,7 @@
       if (v === "x:almoco") stop = { name: "Almoço", kind: "meal", dur: 60, travel: 15 };
       else if (v === "x:livre") stop = { name: "Tempo livre", dur: 60 };
       else if (v.indexOf("o:") === 0) stop = stopFromOption(OPTIONS[+v.slice(2)]);
-      else if (v === "p:santoandre") stop = { p: "santoandre", name: "Passagem por Santo André", kind: "home", dur: 30 };
+      else if (v === "p:casa") stop = { p: "casa", name: "Passagem em casa", kind: "home", dur: 30 };
       else if (v.indexOf("p:") === 0) stop = { p: v.slice(2), name: PLACE_NAME[v.slice(2)], dur: 60 };
       if (stop) { addStop(day, stop); openDay(day, false); }
     });

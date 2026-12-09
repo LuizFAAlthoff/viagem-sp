@@ -64,6 +64,8 @@ window.TRIP = {
     cidadecrianca: [-23.68777, -46.55686],
     sabina: [-23.67913, -46.53134],
     vilaguiomar: [-23.65731, -46.54354],
+    // Casa (CEP 09071-070, Vila Guiomar): ponto aproximado no centro do bairro. Ajuste aqui para a posição exata.
+    casa: [-23.65731, -46.54354],
     princesa: [-22.90515, -47.06172],
     quiririm: [-23.04147, -45.62483],
     arautos: [-23.40877, -46.67115],
@@ -107,18 +109,26 @@ window.TRIP = {
     { p: "sabina", name: "Sabina Escola Parque do Conhecimento", region: "Santo André e ABC" },
     { p: "shoppingabc", name: "Shopping ABC", region: "Santo André e ABC" },
     { p: "grandplaza", name: "Grand Plaza Shopping", region: "Santo André e ABC" },
-    { p: "vilaguiomar", name: "Vila Guiomar (R. Aquário)", region: "Santo André e ABC", note: "Endereço da lista; o ponto é o centro do bairro." },
     { p: "cidadecrianca", name: "Cidade da Criança", region: "Santo André e ABC", note: "Em São Bernardo do Campo." },
     { p: "bras", name: "Brás", region: "Centro e Leste próximo", note: "Comércio popular; mais cheio na semana do Natal." },
     { p: "imigracao", name: "Museu da Imigração", region: "Centro e Leste próximo", note: "Na Mooca. Ponto aproximado." },
     { p: "dompedro", name: "Parque Dom Pedro II", region: "Centro e Leste próximo" },
     { p: "santacecilia", name: "Paróquia Santa Cecília", region: "Centro e Leste próximo", note: "Ponto aproximado, no Largo Santa Cecília." },
     { name: "Bar e Lanches Pan Plon", region: "Centro e Leste próximo", note: "Não achei o endereço: ajuste depois." },
+    { p: "casarosas", name: "Casa das Rosas", region: "Paulista, Higienópolis e Vila Mariana", note: "Saiu do dia 27 para o Cemitério da Consolação caber antes de fechar." },
     { p: "ccsp", name: "Centro Cultural São Paulo", region: "Paulista, Higienópolis e Vila Mariana" },
     { p: "lasarsegall", name: "Museu Lasar Segall", region: "Paulista, Higienópolis e Vila Mariana" },
     { p: "aclimacao", name: "Parque da Aclimação", region: "Paulista, Higienópolis e Vila Mariana" },
     { p: "higienopolis", name: "Shopping Pátio Higienópolis", region: "Paulista, Higienópolis e Vila Mariana" },
     { p: "pacaembu", name: "Pacaembu", region: "Paulista, Higienópolis e Vila Mariana" },
+    { p: "salasp", name: "Sala São Paulo", region: "Centro e Leste próximo", note: "Saiu do dia 23 para aliviar o dia." },
+    { p: "villalobos", name: "Parque Villa-Lobos", region: "Zona Oeste", note: "Saiu do roteiro: longe de casa por transporte público." },
+    { p: "batata", name: "Largo da Batata", region: "Zona Oeste", note: "Saiu do roteiro (era do dia 28)." },
+    { p: "mercpinheiros", name: "Mercado de Pinheiros", region: "Zona Oeste", note: "Saiu do roteiro (era do dia 28)." },
+    { p: "jockey", name: "Jockey Club", region: "Zona Oeste", note: "Saiu do roteiro (era do dia 28)." },
+    { p: "parquepovo", name: "Parque do Povo", region: "Zona Oeste", note: "Saiu do roteiro (era do dia 28)." },
+    { p: "jk", name: "Shopping JK Iguatemi", region: "Zona Oeste", note: "Saiu do roteiro (era do dia 28)." },
+    { p: "estaiada", name: "Ponte Estaiada", region: "Zona Sul", note: "Iluminada à noite; saiu do roteiro (era do dia 28)." },
     { p: "mis", name: "Museu da Imagem e do Som (MIS)", region: "Zona Oeste" },
     { p: "tomie", name: "Instituto Tomie Ohtake", region: "Zona Oeste" },
     { p: "memorial", name: "Memorial da América Latina", region: "Zona Oeste" },
@@ -149,20 +159,22 @@ window.TRIP = {
 
   days: [
     {
-      id: "21", wd: "Seg", date: "21/12", title: "Chegada", region: "Congonhas → Santo André",
-      mode: "car", start: "20:45", limited: true, color: "#5b6b82",
+      id: "21", wd: "Seg", date: "21/12", title: "Chegada", region: "Congonhas → casa",
+      mode: "car", start: "20:45", limited: true, color: "#5b6b82", modeLabel: "carro ou app",
       stops: [
         { p: "congonhas", name: "Pouso em Congonhas", kind: "hub", open: "20:45", dur: 40, note: "Desembarque e bagagem." },
-        { p: "santoandre", name: "Jantar (região de Santo André)", kind: "meal", dur: 75, note: "Local exato a definir: o ponto no mapa é o centro de Santo André." }
+        { p: "casa", name: "Chegada em casa", kind: "home", dur: 20, note: "De carro ou app, por causa das malas." },
+        { name: "Jantar perto de casa", kind: "meal", dur: 60, travel: 10 }
       ],
       notes: ["Chegada à noite: só jantar e descansar."]
     },
     {
       id: "22", wd: "Ter", date: "22/12", title: "Centro novo", region: "República e Anhangabaú",
-      mode: "foot", start: "10:00", color: "#e0552f",
-      howto: "De Santo André: trem Linha 10 até o Brás e metrô Linha 3 até a estação Anhangabaú (cerca de 1h). Saiam por volta das 9h.",
+      mode: "foot", start: "09:00", color: "#e0552f", modeLabel: "trem, metrô e a pé",
+      howto: "Saiam de casa às 9h: a pé até a estação Santo André, trem Linha 10 até o Brás e metrô Linha 3 até Anhangabaú (cerca de 1h10).",
       stops: [
-        { p: "ouvidor63", name: "Centro Cultural Ouvidor 63", dur: 45, note: "Ocupação artística: confira se há visita aberta no dia." },
+        { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
+        { p: "ouvidor63", name: "Centro Cultural Ouvidor 63", via: "transit", min: 70, dur: 45, note: "Ocupação artística: confira se há visita aberta no dia." },
         { p: "anhangabau", name: "Vale do Anhangabaú", dur: 20 },
         { p: "theatro", name: "Theatro Municipal", dur: 60, note: "Há visitas guiadas em alguns horários; confira antes." },
         { p: "sesc24", name: "Almoço no Sesc 24 de Maio", kind: "meal", dur: 90, note: "Comedoria do Sesc e vista do terraço." },
@@ -170,144 +182,145 @@ window.TRIP = {
         { p: "republica", name: "Praça da República", dur: 30 },
         { p: "minhocao", name: "Minhocão", dur: 40, note: "Elevado João Goulart, na Santa Cecília." },
         { p: "copan", name: "Edifício Copan", dur: 30, note: "Térreo com galeria, cafés e lojas." },
-        { p: "italia", name: "Edifício Itália", open: "18:00", dur: 90, note: "Vista do alto do prédio; o sol se põe por volta das 19h." },
-        { name: "Jantar com amigos", kind: "meet", open: "20:00", dur: 120, travel: 20, note: "Horário livre: escolham o lugar com eles." }
+        { p: "italia", name: "Edifício Itália", open: "18:00", dur: 75, note: "Vista do alto do prédio; o sol se põe por volta das 19h." },
+        { name: "Jantar com amigos", kind: "meet", open: "19:30", dur: 120, travel: 20, note: "Horário livre: escolham o lugar com eles, de preferência perto do metrô." },
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 70, dur: 0, note: "Metrô até o Brás e trem Linha 10. O trem roda até perto da meia-noite." }
       ],
       notes: ["Ordem ajustada para fechar o dia no Edifício Itália ao pôr do sol."]
     },
     {
       id: "23", wd: "Qua", date: "23/12", title: "Luz e Centro velho", region: "Luz, Centro velho e Liberdade",
-      mode: "foot", start: "09:00", color: "#1f8f84",
-      howto: "De Santo André: trem Linha 10 até o Brás e metrô até a Luz (cerca de 1h). Saiam por volta das 8h.",
+      mode: "foot", start: "08:40", color: "#1f8f84", modeLabel: "trem, metrô e a pé",
+      howto: "Saiam de casa às 8h40: trem Linha 10 até o Brás e metrô até a Luz (cerca de 1h10).",
       stops: [
-        { p: "artesacra", name: "Museu de Arte Sacra", dur: 45, note: "Confira se abre às 9h." },
-        { p: "jardimluz", name: "Jardim da Luz", dur: 20 },
+        { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
+        { p: "jardimluz", name: "Jardim da Luz", via: "transit", min: 70, dur: 15 },
         { p: "pinacoteca", name: "Pinacoteca", star: true, open: "10:00", dur: 120, note: "Prioridade. Fecha às terças, por isso fica na quarta." },
         { p: "luz", name: "Estação da Luz", dur: 15 },
-        { p: "salasp", name: "Sala São Paulo", dur: 20, note: "Na Estação Júlio Prestes; há visitas guiadas em alguns dias." },
+        { p: "artesacra", name: "Museu de Arte Sacra", dur: 45 },
         { p: "mercadao", name: "Almoço no Mercadão", kind: "meal", dur: 75, note: "Os clássicos: sanduíche de mortadela e pastel de bacalhau." },
         { p: "saobento", name: "Mosteiro de São Bento", dur: 40 },
         { p: "martinelli", name: "Edifício Martinelli", dur: 40, note: "O terraço tem visitas com agendamento." },
         { p: "pateo", name: "Pateo do Collegio", dur: 35 },
         { p: "se", name: "Catedral da Sé", dur: 35 },
         { p: "liberdade", name: "Passeio pela Liberdade", dur: 75, note: "Praça da Liberdade, Rua Galvão Bueno e as lojas orientais." },
-        { p: "liberdade", name: "Jantar na Liberdade", kind: "meal", dur: 75 }
+        { p: "liberdade", name: "Jantar na Liberdade", kind: "meal", dur: 75 },
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 65, dur: 0, note: "Metrô Linha 1 até a Sé, Linha 3 até o Brás e trem Linha 10." }
       ],
-      notes: ["Durmam cedo: Campinas amanhã."]
+      notes: ["A Sala São Paulo saiu para aliviar o dia (está em \"Fora do roteiro\").", "Durmam cedo: Campinas amanhã."]
     },
     {
-      id: "24", wd: "Qui", date: "24/12", title: "Campinas", region: "Santo André → Campinas", modeLabel: "ônibus",
+      id: "24", wd: "Qui", date: "24/12", title: "Campinas", region: "Casa → Campinas", modeLabel: "trem, metrô e ônibus",
       mode: "car", start: "08:00", limited: true, color: "#7d5ba6",
       howto: "Ônibus para Campinas saem do Tietê e da Barra Funda. Comprem a passagem antes: na semana do Natal eles lotam.",
       stops: [
-        { p: "santoandre", name: "Saída de Santo André", kind: "home", dur: 0 },
-        { p: "tiete", name: "Terminal Rodoviário Tietê", kind: "hub", via: "transit", min: 60, dur: 30, note: "Trem e metrô, ou app. Cheguem com antecedência." },
+        { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
+        { p: "tiete", name: "Terminal Rodoviário Tietê", kind: "hub", via: "transit", min: 75, dur: 30, note: "Trem Linha 10 até o Brás, metrô Linha 3 até a Sé e Linha 1 até o Tietê." },
         { p: "rodcampinas", name: "Rodoviária de Campinas", kind: "hub", via: "bus", min: 100, dur: 15 },
         { p: "campinas", name: "Almoço com a família", kind: "meal", dur: 90, note: "O ponto no mapa é o centro de Campinas." },
-        { p: "campinas", name: "Tarde e ceia com os parentes", kind: "meet", dur: null, note: "Véspera de Natal com a família." }
+        { p: "campinas", name: "Tarde e ceia com os parentes", kind: "meet", dur: null, note: "Véspera de Natal com a família; dormem em Campinas." }
       ],
       notes: ["Véspera de Natal: em SP, comércio e atrações fecham mais cedo."]
     },
     {
-      id: "25", wd: "Sex", date: "25/12", title: "Natal", region: "Campinas → SP à noite", modeLabel: "ônibus",
+      id: "25", wd: "Sex", date: "25/12", title: "Natal", region: "Campinas → amigos → casa", modeLabel: "ônibus, metrô e trem",
       mode: "car", start: "09:00", limited: true, color: "#a86b7c",
       stops: [
         { p: "campinas", name: "Manhã de Natal com os parentes", kind: "meet", dur: 180 },
         { p: "campinas", name: "Almoço de Natal", kind: "meal", dur: 150 },
         { p: "rodcampinas", name: "Rodoviária de Campinas", kind: "hub", dur: 30 },
         { p: "tiete", name: "Terminal Rodoviário Tietê", kind: "hub", via: "bus", min: 100, dur: 10 },
-        { name: "Noite: amigos em SP", kind: "meet", open: "20:00", dur: 150, travel: 45, note: "Local a combinar." }
+        { name: "Noite: amigos em SP", kind: "meet", open: "19:30", dur: 150, travel: 45, note: "Local a combinar; de preferência perto do metrô." },
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 70, dur: 0 }
       ],
       notes: ["Natal: quase tudo fecha em SP. Voltem à tarde para a noite com os amigos."]
     },
     {
-      id: "26", wd: "Sáb", date: "26/12", title: "Templos", region: "Templos em Cotia e Paulicéia",
+      id: "26", wd: "Sáb", date: "26/12", title: "Templos", region: "Templos em Cotia e Paulicéia", modeLabel: "carro ou app",
       mode: "car", start: "08:00", color: "#d98a1c",
-      howto: "De carro ou app. Cotia e Itapecerica ficam a cerca de 1h30 de Santo André.",
+      howto: "De carro ou app: os templos ficam longe e mal servidos de transporte público (cerca de 1h20 de casa).",
       stops: [
-        { p: "santoandre", name: "Saída de Santo André", kind: "home", dur: 0 },
+        { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
         { p: "zulai", name: "Templo Zu Lai", star: true, open: "09:30", dur: 120, note: "Prioridade." },
         { name: "Almoço", kind: "meal", dur: 60, travel: 15, note: "Perto do templo ou em Cotia." },
         { p: "odsalling", name: "Templo Odsal Ling", dur: 60 },
         { p: "kinkakuji", name: "Kinkaku-Ji do Brasil", dur: 60, note: "Confirmem se está aberto à visitação." },
         { p: "pauliceia", name: "Passeio pela Paulicéia", dur: 75, note: "Fim de tarde no bairro, na volta. O ponto é o centro do bairro." },
-        { p: "santoandre", name: "Volta para Santo André", kind: "home", dur: 0 },
+        { p: "casa", name: "Volta para casa", kind: "home", dur: 0 },
         { name: "Jantar com amigos", kind: "meet", open: "20:00", dur: 120, travel: 15 }
       ],
-      notes: ["Saiam cedo: o trajeto é longo."]
+      notes: ["Único dia todo de carro: saiam cedo, o trajeto é longo."]
     },
     {
       id: "27", wd: "Dom", date: "27/12", title: "Paulista aberta", region: "Paulista aberta e Bixiga",
-      mode: "foot", start: "09:30", color: "#c8336a",
-      howto: "De Santo André: trem Linha 10 e metrô até a estação Brigadeiro (cerca de 1h10).",
+      mode: "foot", start: "08:30", color: "#c8336a", modeLabel: "trem, metrô e a pé",
+      howto: "Saiam de casa às 8h30: trem Linha 10 até Tamanduateí e metrô Linha 2 até Brigadeiro (cerca de 1h20).",
       stops: [
-        { p: "domorione", name: "Feira do Bixiga", dur: 60, note: "Antiguidades e comida, só aos domingos, na Praça Dom Orione." },
-        { p: "casarosas", name: "Casa das Rosas", dur: 30 },
+        { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
+        { p: "domorione", name: "Feira do Bixiga", via: "transit", min: 80, dur: 60, note: "Antiguidades e comida, só aos domingos, na Praça Dom Orione." },
         { p: "paulista", name: "Av. Paulista (sem carros)", dur: 30, note: "Aos domingos a avenida fecha para carros." },
         { p: "masp", name: "MASP", open: "10:00", dur: 90 },
-        { name: "Almoço", kind: "meal", dur: 60 },
+        { name: "Almoço", kind: "meal", dur: 60, travel: 10, note: "Na Paulista ou na Bela Vista." },
         { p: "trianon", name: "Parque Trianon", dur: 20 },
         { p: "gusmao", name: "Praça Alexandre de Gusmão", dur: 10 },
         { p: "conjnacional", name: "Conjunto Nacional", dur: 35, note: "Livraria e galeria no térreo." },
         { p: "consolacao", name: "Cemitério da Consolação", by: "17:30", dur: 30, note: "Fecha no fim da tarde." },
         { p: "augusta", name: "Rua Augusta", dur: 50 },
-        { name: "Jantar com amigos", kind: "meet", open: "19:30", dur: 120, travel: 15 }
+        { name: "Jantar com amigos", kind: "meet", open: "19:30", dur: 120, travel: 15 },
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 80, dur: 0, note: "Metrô Linha 2 até Tamanduateí e trem Linha 10." }
       ],
-      notes: ["Domingo a Paulista fecha para carros e há feira na Praça Dom Orione."]
+      notes: ["Domingo a Paulista fecha para carros e há feira na Praça Dom Orione.", "A Casa das Rosas saiu para o Cemitério da Consolação caber antes de fechar."]
     },
     {
-      id: "28", wd: "Seg", date: "28/12", title: "Zona Oeste", region: "Pinheiros e Zona Oeste",
-      mode: "car", start: "08:30", limited: true, color: "#2f6fd6",
-      howto: "De carro ou app; entre lugares vizinhos, a pé.",
+      id: "28", wd: "Seg", date: "28/12", title: "Dia tranquilo", region: "Perto de casa, em Santo André", modeLabel: "a pé",
+      mode: "foot", start: "09:30", color: "#2f6fd6",
       stops: [
-        { p: "santoandre", name: "Saída de Santo André", kind: "home", dur: 0 },
-        { p: "villalobos", name: "Parque Villa-Lobos", dur: 90 },
-        { p: "batata", name: "Largo da Batata", dur: 20 },
-        { p: "mercpinheiros", name: "Almoço no Mercado de Pinheiros", kind: "meal", via: "foot", dur: 75 },
-        { p: "jockey", name: "Jockey Club", dur: 45 },
-        { p: "parquepovo", name: "Parque do Povo", dur: 45 },
-        { p: "jk", name: "Shopping JK Iguatemi", via: "foot", dur: 120 },
-        { p: "estaiada", name: "Ponte Estaiada", open: "19:30", dur: 30, note: "Iluminada à noite." },
-        { p: "santoandre", name: "Volta para Santo André", kind: "home", dur: 0 }
+        { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
+        { name: "Feira perto de casa", dur: 90, travel: 10, note: "Ainda não sei qual é a feira: confirmem o nome e o dia. Se não for na segunda, troquem a feira de dia pelo editor." },
+        { name: "Almoço perto de casa", kind: "meal", dur: 75, travel: 10 },
+        { p: "casa", name: "Descanso em casa", kind: "home", dur: 150 },
+        { p: "parquecentral", name: "Parque Central (fim de tarde)", dur: 75, note: "Opcional, cerca de 40 min a pé (ou ônibus/app)." },
+        { p: "casa", name: "Volta para casa", kind: "home", dur: 0 }
       ],
-      notes: ["Segunda: museus e Sescs fecham. Dia de parques e compras."]
+      notes: ["Dia livre para descansar no meio da viagem.", "Os lugares da Zona Oeste que eram deste dia (Villa-Lobos, Pinheiros, Jockey, Parque do Povo, JK e Ponte Estaiada) saíram: estão em \"Fora do roteiro\" e podem ser puxados para outro dia."]
     },
     {
-      id: "29", wd: "Ter", date: "29/12", title: "Ipiranga", region: "Ipiranga e zoológico",
+      id: "29", wd: "Ter", date: "29/12", title: "Ipiranga", region: "Ipiranga e zoológico", modeLabel: "trem e a pé (zoo de carro)",
       mode: "car", start: "08:15", color: "#2b8a46",
       toggle: { key: "zoo", label: "Com zoológico", off: "Sem zoológico" },
+      howto: "Com zoológico: carro ou app até o zoo e o Ipiranga, volta de trem. Sem zoológico: trem Linha 10 de Santo André até a estação Ipiranga e o resto a pé.",
       stops: [
-        { p: "santoandre", name: "Saída de Santo André", kind: "home", dur: 0 },
-        { p: "zoo", name: "Zoológico", maybe: true, open: "09:00", dur: 165 },
+        { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
+        { p: "zoo", name: "Zoológico", maybe: true, open: "09:00", dur: 165, note: "De carro ou app: por transporte público leva mais de 1h30." },
         { p: "jbotanico", name: "Jardim Botânico", maybe: true, dur: 45 },
-        { name: "Almoço", kind: "meal", dur: 60 },
+        { name: "Almoço", kind: "meal", dur: 60, travel: 15 },
         { p: "ipiranga", name: "Museu do Ipiranga", dur: 105 },
         { p: "independencia", name: "Parque da Independência", via: "foot", dur: 25 },
         { p: "aquario", name: "Aquário de São Paulo", via: "foot", dur: 75, note: "Confiram o último horário de entrada." },
-        { p: "santoandre", name: "Volta para Santo André", kind: "home", dur: 0 },
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 45, dur: 0, note: "Estação Ipiranga, trem Linha 10 direto para Santo André." },
         { name: "Jantar com amigos", kind: "meet", open: "20:00", dur: 120, travel: 15 }
       ],
-      altStart: "09:30",
+      altStart: "09:00",
       alt: [
-        { p: "santoandre", name: "Saída de Santo André", kind: "home", dur: 0 },
-        { p: "ipiranga", name: "Museu do Ipiranga", open: "10:00", dur: 120 },
+        { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
+        { p: "ipiranga", name: "Museu do Ipiranga", via: "transit", min: 50, open: "10:00", dur: 120, note: "Trem Linha 10 até a estação Ipiranga e 20 min a pé." },
         { p: "independencia", name: "Parque da Independência", via: "foot", dur: 30 },
-        { name: "Almoço", kind: "meal", dur: 60 },
+        { name: "Almoço", kind: "meal", dur: 60, travel: 10 },
         { p: "aquario", name: "Aquário de São Paulo", via: "foot", dur: 90 },
-        { p: "santoandre", name: "Volta para Santo André", kind: "home", dur: 0 },
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 45, dur: 0 },
         { name: "Jantar com amigos", kind: "meet", open: "20:00", dur: 120, travel: 15 }
       ],
       notes: ["O zoológico ainda está em aberto: use o botão para ver o dia com ou sem ele."]
     },
     {
-      id: "30", wd: "Qua", date: "30/12", title: "Partida", region: "Ibirapuera → Congonhas",
+      id: "30", wd: "Qua", date: "30/12", title: "Partida", region: "Ibirapuera → Congonhas", modeLabel: "carro ou app",
       mode: "car", start: "08:30", limited: true, color: "#b3261e",
-      howto: "Levem a bagagem no carro: o dia termina no aeroporto.",
+      howto: "Com as malas, o dia é de carro ou app: o Ibirapuera e São Judas ficam no caminho de Congonhas.",
       stops: [
-        { p: "santoandre", name: "Saída de Santo André (com bagagem)", kind: "home", dur: 0 },
+        { p: "casa", name: "Saída de casa (com bagagem)", kind: "home", dur: 0 },
         { p: "ibirapuera", name: "Parque Ibirapuera", dur: 105 },
         { p: "afro", name: "Museu Afro Brasil", via: "foot", open: "10:00", dur: 90 },
-        { name: "Almoço", kind: "meal", dur: 60 },
+        { name: "Almoço", kind: "meal", dur: 60, travel: 10 },
         { p: "saojudas", name: "Santuário São Judas Tadeu", dur: 40 },
         { p: "congonhas", name: "Congonhas · voo às 18:30", kind: "hub", by: "16:30", dur: 0, note: "Cheguem cerca de 2h antes do voo." }
       ],
