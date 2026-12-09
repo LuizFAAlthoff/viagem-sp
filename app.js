@@ -49,14 +49,70 @@
   var KIND_ICON = { meal: "🍽", meet: "♥", home: "⌂", hub: "↗" };
 
   // ---------- state ----------
-  var state = { day: null, legs: {}, rows: [], markers: [], sel: -1, touring: false, gen: 0 };
+  var state = { day: null, legs: {}, rows: [], markers: [], sel: -1, touring: false, gen: 0, editing: false };
   function toggleOn(day) {
     if (!day.toggle) return true;
     var v = localStorage.getItem("toggle:" + day.toggle.key);
     return v === null ? true : v === "1";
   }
-  function activeStops(day) { return day.toggle && !toggleOn(day) ? day.alt : day.stops; }
-  function activeStart(day) { return day.toggle && !toggleOn(day) ? day.altStart : day.start; }
+  function variant(day) { return day.toggle && !toggleOn(day) ? "alt" : "main"; }
+  function baseStops(day) { return variant(day) === "alt" ? day.alt : day.stops; }
+  function baseStart(day) { return variant(day) === "alt" ? day.altStart : day.start; }
+  // Mudanças feitas no site ficam no navegador (localStorage), por dia e por variante.
+  function editKey(day) { return "roteiro:" + day.id + ":" + variant(day); }
+  function startKey(day) { return "inicio:" + day.id + ":" + variant(day); }
+  function activeStops(day) {
+    try { var v = localStorage.getItem(editKey(day)); if (v) return JSON.parse(v); } catch (e) { /* ignora */ }
+    return baseStops(day);
+  }
+  function activeStart(day) { return localStorage.getItem(startKey(day)) || baseStart(day); }
+  function isEdited(day) { return !!(localStorage.getItem(editKey(day)) || localStorage.getItem(startKey(day))); }
+  function saveStops(day, stops) { localStorage.setItem(editKey(day), JSON.stringify(stops)); }
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+
+  // Nome legível de cada lugar, para o seletor de novas paradas.
+  var OPTIONS = TRIP.options || [];
+  var PLACE_NAME = {};
+  OPTIONS.forEach(function (o) { if (o.p) PLACE_NAME[o.p] = o.name; });
+  DAYS.forEach(function (d) {
+    (d.stops.concat(d.alt || [])).forEach(function (s) {
+      if (s.p && !PLACE_NAME[s.p] && s.kind !== "home" && s.kind !== "hub" && s.kind !== "meal" && s.kind !== "meet") PLACE_NAME[s.p] = s.name;
+    });
+  });
+  function usedPlaces() {
+    var used = {};
+    DAYS.forEach(function (d) {
+      var v = toggleOn(d);
+      activeStops(d).forEach(function (s) { if (s.p) used[s.p] = d; });
+      if (d.toggle && v) (d.alt || []).forEach(function (s) { if (s.p && !used[s.p]) used[s.p] = d; });
+    });
+    return used;
+  }
+  // Onde entra uma parada nova: depois da selecionada; senão antes do fim do dia (volta, aeroporto, encontro da noite).
+  function insertIndex(stops) {
+    if (state.sel >= 0 && state.sel < stops.length - 1) return state.sel + 1;
+    var i = stops.length;
+    while (i > 1) {
+      var s = stops[i - 1];
+      var row = state.rows[i - 1];
+      var evening = row && row.s.name === s.name && row.arrive >= 18 * 60;
+      if (s.kind === "home" || s.kind === "hub" || s.kind === "meet" || (s.kind === "meal" && evening) || (s.open && toMin(s.open) >= 19 * 60)) i--; else break;
+    }
+    return i;
+  }
+  function addStop(day, stop) {
+    var stops = clone(activeStops(day));
+    var at = insertIndex(stops);
+    stops.splice(at, 0, stop);
+    saveStops(day, stops);
+    state.sel = at;
+  }
+  function stopFromOption(o) {
+    var s = { name: o.name, dur: 60 };
+    if (o.p) s.p = o.p; else s.travel = 20;
+    if (o.note) s.note = o.note;
+    return s;
+  }
 
   // ---------- routing (OSRM da FOSSGIS, com cache e plano B em linha reta) ----------
   // Rotas já calculadas (routes.js); o servidor de rotas só é consultado para trechos novos.
@@ -102,7 +158,7 @@
     activeStops(day).forEach(function (s) {
       if (!s.p) return;
       var here = ll(s.p);
-      if (prev) out.push({ a: prev, b: here, mode: s.via || day.mode, stop: s });
+      if (prev && (prev.lat !== here.lat || prev.lng !== here.lng)) out.push({ a: prev, b: here, mode: s.via || day.mode, stop: s });
       prev = here;
     });
     return out;
@@ -117,7 +173,7 @@
       var travel = null;
       if (s.p) {
         var here = ll(s.p);
-        if (prev) {
+        if (prev && (prev.lat !== here.lat || prev.lng !== here.lng)) {
           var mode = s.via || day.mode;
           var leg = state.legs[legKey(prev, here, mode)];
           var mins;
@@ -252,22 +308,24 @@
     document.documentElement.style.setProperty("--c", "#e0552f");
     var h = '<div class="home"><div class="pad"><div class="kicker">Roteiro · base em Santo André</div>' +
       "<h1>São Paulo<br>21–30 de dezembro</h1>" +
-      '<p class="lede">Clique em um dia para ver o mapa 3D com a rota e os horários sugeridos.</p></div>' +
+      '<p class="lede">Clique em um dia para ver o mapa 3D com a rota e os horários sugeridos. Em cada dia, use ✎ Editar para mudar a ordem, as durações e as paradas.</p></div>' +
       '<div class="legend"><span><i></i>lugar</span><span><i class="meet"></i>amigos ou parentes</span>' +
-      '<span><i class="maybe"></i>talvez</span><span><i class="limited"></i>dia com horário limitado</span></div>' +
+      '<span><i class="maybe"></i>talvez</span><span><i class="opt"></i>fora do roteiro</span><span><i class="limited"></i>dia com horário limitado</span></div>' +
       '<ul class="days">';
     DAYS.forEach(function (d) {
-      var places = d.stops.filter(function (s) { return s.p && s.kind !== "home" && s.kind !== "hub"; }).length;
-      var stars = d.stops.filter(function (s) { return s.star; }).map(function (s) { return "★ " + s.name; });
+      var st = activeStops(d);
+      var places = st.filter(function (s) { return s.p && s.kind !== "home" && s.kind !== "hub" && s.kind !== "meal" && s.kind !== "meet"; }).length;
+      var stars = st.filter(function (s) { return s.star; }).map(function (s) { return "★ " + s.name; });
       var sub = d.region + " · " + (places ? places + (places > 1 ? " paradas" : " parada") + " · " : "") + (d.modeLabel || MODES[d.mode].label);
       h += '<li><button class="day-card' + (d.limited ? " limited" : "") + '" style="--c:' + d.color + '" data-day="' + d.id + '">' +
         '<div class="datebox"><b>' + d.id + '</b><small>' + d.wd + "</small></div>" +
         '<div><div class="t">' + esc(d.title) + (stars.length ? ' <span style="color:#d98a1c">' + esc(stars.join(" · ")) + "</span>" : "") + "</div>" +
-        '<div class="s">' + esc(sub) + "</div></div>" +
+        '<div class="s">' + esc(sub) + (isEdited(d) ? ' · <b class="edited">editado</b>' : "") + "</div></div>" +
         '<div class="go">›</div></button></li>';
     });
-    h += "</ul>" + footHtml() + "</div>";
+    h += "</ul>" + optionsHtml() + footHtml() + "</div>";
     panel.innerHTML = h;
+    wireOptions();
     panel.scrollTop = 0;
     panel.querySelectorAll("[data-day]").forEach(function (b) {
       b.addEventListener("click", function () { location.hash = "#dia-" + b.dataset.day; });
@@ -279,7 +337,7 @@
     var pts = [];
     DAYS.forEach(function (d) {
       var seen = {};
-      d.stops.forEach(function (s) {
+      activeStops(d).forEach(function (s) {
         if (!s.p || s.kind === "home" || seen[s.p]) return;
         seen[s.p] = 1;
         var c = ll(s.p); pts.push(c);
@@ -294,8 +352,77 @@
         state.markers.push({ marker: new maplibregl.Marker({ element: me.wrap }).setLngLat([c.lng, c.lat]).addTo(map) });
       });
     });
+    optionMarkers(null);
     var sp = pts.filter(function (p) { return p.lat < -23.3; }); // a cidade; Campinas fica fora do enquadramento inicial
     frame(sp, { pitch: 48, bearing: -12 });
+  }
+
+  // ---------- opções fora do roteiro ----------
+  function freeOptions() {
+    var used = usedPlaces();
+    return OPTIONS.filter(function (o) { return !o.p || !used[o.p]; });
+  }
+  function optionsHtml() {
+    var list = freeOptions();
+    var groups = {}, order = [];
+    list.forEach(function (o) { if (!groups[o.region]) { groups[o.region] = []; order.push(o.region); } groups[o.region].push(o); });
+    var h = '<section class="opts"><h3>Fora do roteiro <small>' + list.length + " lugares</small></h3>" +
+      '<p class="hint">Os pontos brancos no mapa. Clique em um para ver onde fica e puxá-lo para um dia.</p>';
+    order.forEach(function (r) {
+      h += '<div class="optgroup"><div class="kicker">' + esc(r) + "</div><ul>";
+      groups[r].forEach(function (o) {
+        h += '<li><button class="optitem" data-opt="' + OPTIONS.indexOf(o) + '"><span class="odot' + (o.p ? "" : " noloc") + '"></span>' +
+          '<span><b>' + esc(o.name) + "</b>" + (o.note ? "<small>" + esc(o.note) + "</small>" : "") + "</span></button></li>";
+      });
+      h += "</ul></div>";
+    });
+    return h + "</section>";
+  }
+  function wireOptions() {
+    panel.querySelectorAll("[data-opt]").forEach(function (b) {
+      b.addEventListener("click", function () { showOption(OPTIONS[+b.dataset.opt], true); });
+    });
+  }
+  function dayOptionsHtml(o) {
+    return DAYS.map(function (d) { return '<option value="' + d.id + '">' + d.wd + " " + d.date + " · " + esc(d.title) + "</option>"; }).join("");
+  }
+  // Popup de uma opção: no dia aberto, adiciona a ele; na visão geral, deixa escolher o dia.
+  function showOption(o, flyTo) {
+    if (!o.p) {
+      if (state.day) { addStop(state.day, stopFromOption(o)); openDay(state.day, false); }
+      else { var d0 = prompt("Em qual dia (21 a 30)?"); var dd = DAYS.find(function (d) { return d.id === (d0 || "").trim(); }); if (dd) { addStop(dd, stopFromOption(o)); location.hash = "#dia-" + dd.id; } }
+      return;
+    }
+    var c = ll(o.p);
+    var html = '<div class="pop"><b>' + esc(o.name) + "</b><span>" + esc(o.region) + (o.note ? " · " + esc(o.note) : "") + "</span>" +
+      (state.day ? '<button class="btn primary sm" data-add>+ Adicionar a este dia</button>'
+        : '<div class="addday"><select>' + dayOptionsHtml(o) + '</select><button class="btn primary sm" data-add>Adicionar</button></div>') + "</div>";
+    popup.setLngLat([c.lng, c.lat]).setHTML(html).addTo(map);
+    var el = popup.getElement();
+    var btn = el && el.querySelector("[data-add]");
+    if (btn) btn.addEventListener("click", function () {
+      var day = state.day || DAYS.find(function (d) { return d.id === el.querySelector("select").value; });
+      addStop(day, stopFromOption(o));
+      popup.remove();
+      if (state.day) { state.editing = true; openDay(day, false); }
+      else { state.editing = true; state.keepEdit = true; location.hash = "#dia-" + day.id; }
+    });
+    if (flyTo) fly({ center: [c.lng, c.lat], zoom: Math.max(map.getZoom(), 13.5), pitch: 55, duration: 1600 });
+  }
+  // Marcadores brancos das opções: na visão geral, todas; num dia, as que ficam perto das paradas dele.
+  function optionMarkers(day, rows) {
+    var near = null;
+    if (day) near = rows.filter(function (r) { return r.s.p; }).map(function (r) { return ll(r.s.p); });
+    var radius = day && day.mode === "car" ? 5000 : 2500;
+    freeOptions().forEach(function (o) {
+      if (!o.p) return;
+      var c = ll(o.p);
+      if (near && !near.some(function (p) { return haversine(p, c) < radius; })) return;
+      var me = markerEl("mk opt");
+      me.el.title = o.name + " · fora do roteiro";
+      me.el.addEventListener("click", function (ev) { ev.stopPropagation(); showOption(o, false); });
+      state.markers.push({ marker: new maplibregl.Marker({ element: me.wrap }).setLngLat([c.lng, c.lat]).addTo(map) });
+    });
   }
 
   function footHtml() {
@@ -341,7 +468,14 @@
     }
     if (day.howto) h += '<div class="howto">' + esc(day.howto) + "</div>";
     h += '<div class="actions"><button class="btn primary" id="tour">' + (state.touring ? "■ Parar passeio" : "▶ Passeio 3D") + "</button>" +
-      '<button class="btn" id="whole">Ver o dia inteiro</button></div>';
+      '<button class="btn" id="whole">Ver o dia inteiro</button>' +
+      '<button class="btn' + (state.editing ? " on" : "") + '" id="edit">' + (state.editing ? "✓ Concluir edição" : "✎ Editar dia") + "</button></div>";
+    if (state.editing) {
+      h += '<div class="editbar"><label>Início <input type="time" id="startt" value="' + activeStart(day) + '"></label>' +
+        '<select id="addsel"><option value="">+ Adicionar parada…</option>' + addOptionsHtml(day) + "</select>" +
+        (isEdited(day) ? '<button class="btn sm" id="reset">Desfazer mudanças do dia</button>' : "") +
+        '<p class="hint">A parada nova entra depois da selecionada. As mudanças ficam salvas neste navegador.</p></div>';
+    }
 
     h += '<ol class="timeline">';
     rows.forEach(function (r, i) {
@@ -374,16 +508,35 @@
       if (s.open && r.wait > 0) meta.push("a partir das " + s.open);
       if (s.by) meta.push(r.late ? "era para chegar até " + s.by : "chegar até " + s.by + (r.early ? " · folga de " + dur(r.early) : ""));
       if (!s.p) meta.push("sem local no mapa");
-      h += '<li class="stop' + (i === state.sel ? " sel" : "") + '" data-i="' + i + '" tabindex="0">' +
+      if (kind === "meal") flags += '<span class="flag meal">' + (r.arrive >= 17 * 60 ? "jantar" : "almoço") + "</span>";
+      var ctl = "";
+      if (state.editing) {
+        ctl = '<div class="ctl">' +
+          '<button data-act="up" title="Subir"' + (i === 0 ? " disabled" : "") + ">↑</button>" +
+          '<button data-act="down" title="Descer"' + (i === rows.length - 1 ? " disabled" : "") + ">↓</button>" +
+          (s.dur ? '<button data-act="minus" title="15 min a menos">−15</button><button data-act="plus" title="15 min a mais">+15</button>' : "") +
+          '<button data-act="del" title="Remover" class="del">✕</button></div>';
+      }
+      h += '<li class="stop' + (i === state.sel ? " sel" : "") + (kind === "meal" ? " meal" : "") + '" data-i="' + i + '" tabindex="0">' +
         '<div class="time">' + timeHtml + "</div>" +
         '<div class="' + numCls + '">' + esc(numTxt) + "</div>" +
         '<div class="body"><div class="name">' + (s.star ? '<span class="star">★</span> ' : "") + esc(s.name) + flags + "</div>" +
         (meta.length ? '<div class="meta">' + esc(meta.join(" · ")) + "</div>" : "") +
         (s.note ? '<div class="note">' + esc(s.note) + "</div>" : "") +
         (s.p ? '<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=' + P[s.p][0] + "," + P[s.p][1] + '" target="_blank" rel="noopener">Abrir no Google Maps ↗</a></div>' : "") +
-        "</div></li>";
+        ctl + "</div></li>";
     });
     h += "</ol>";
+    var nearOpts = freeOptions().filter(function (o) {
+      if (!o.p) return false;
+      var c = ll(o.p), radius = day.mode === "car" ? 5000 : 2500;
+      return rows.some(function (r) { return r.s.p && haversine(ll(r.s.p), c) < radius; });
+    });
+    if (nearOpts.length) {
+      h += '<div class="nearby"><div class="kicker">Por perto, fora do roteiro</div>' + nearOpts.map(function (o) {
+        return '<button class="chip optchip" data-opt="' + OPTIONS.indexOf(o) + '">+ ' + esc(o.name) + "</button>";
+      }).join("") + "</div>";
+    }
     if (day.notes && day.notes.length) {
       h += '<div class="notes">' + day.notes.map(function (n) { return "<p>" + esc(n) + "</p>"; }).join("") + "</div>";
     }
@@ -403,13 +556,66 @@
         stopTour(); state.sel = -1; openDay(day, false);
       };
     });
+    document.getElementById("edit").onclick = function () { state.editing = !state.editing; renderDay(day, true); };
+    wireOptions();
+    if (state.editing) wireEdit(day);
     panel.querySelectorAll(".stop").forEach(function (li) {
       var go = function () { stopTour(); selectStop(+li.dataset.i, true); };
-      li.addEventListener("click", function (ev) { if (ev.target.closest("a")) return; go(); });
+      li.addEventListener("click", function (ev) { if (ev.target.closest("a,button")) return; go(); });
       li.addEventListener("keydown", function (ev) { if (ev.key === "Enter") go(); });
     });
 
     if (mapReady && gen === state.gen) drawDay(day, rows);
+  }
+
+  function addOptionsHtml(day) {
+    var h = '<optgroup label="Pausas"><option value="x:almoco">Almoço (sem local fixo)</option><option value="x:livre">Tempo livre (1h)</option></optgroup>';
+    var free = freeOptions(), groups = {}, order = [];
+    free.forEach(function (o) { if (!groups[o.region]) { groups[o.region] = []; order.push(o.region); } groups[o.region].push(o); });
+    order.forEach(function (r) {
+      h += '<optgroup label="Fora do roteiro · ' + esc(r) + '">' + groups[r].map(function (o) {
+        return '<option value="o:' + OPTIONS.indexOf(o) + '">' + esc(o.name) + "</option>";
+      }).join("") + "</optgroup>";
+    });
+    var inDays = Object.keys(PLACE_NAME).filter(function (k) { return !OPTIONS.some(function (o) { return o.p === k; }); })
+      .sort(function (a, b) { return PLACE_NAME[a].localeCompare(PLACE_NAME[b]); });
+    h += '<optgroup label="Lugares de outros dias">' + inDays.map(function (k) { return '<option value="p:' + k + '">' + esc(PLACE_NAME[k]) + "</option>"; }).join("") + "</optgroup>";
+    h += '<optgroup label="Base"><option value="p:santoandre">Santo André (casa)</option></optgroup>';
+    return h;
+  }
+  function wireEdit(day) {
+    function mutate(fn) { var st = clone(activeStops(day)); fn(st); saveStops(day, st); openDay(day, false); }
+    panel.querySelectorAll("[data-act]").forEach(function (b) {
+      b.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var i = +b.closest(".stop").dataset.i, act = b.dataset.act;
+        mutate(function (st) {
+          if (act === "up" && i > 0) { st.splice(i - 1, 0, st.splice(i, 1)[0]); state.sel = i - 1; }
+          if (act === "down" && i < st.length - 1) { st.splice(i + 1, 0, st.splice(i, 1)[0]); state.sel = i + 1; }
+          if (act === "minus") st[i].dur = Math.max(15, st[i].dur - 15);
+          if (act === "plus") st[i].dur += 15;
+          if (act === "del") { st.splice(i, 1); state.sel = -1; }
+        });
+      });
+    });
+    var sel = document.getElementById("addsel");
+    sel.addEventListener("change", function () {
+      var v = sel.value, stop = null;
+      if (v === "x:almoco") stop = { name: "Almoço", kind: "meal", dur: 60, travel: 15 };
+      else if (v === "x:livre") stop = { name: "Tempo livre", dur: 60 };
+      else if (v.indexOf("o:") === 0) stop = stopFromOption(OPTIONS[+v.slice(2)]);
+      else if (v === "p:santoandre") stop = { p: "santoandre", name: "Passagem por Santo André", kind: "home", dur: 30 };
+      else if (v.indexOf("p:") === 0) stop = { p: v.slice(2), name: PLACE_NAME[v.slice(2)], dur: 60 };
+      if (stop) { addStop(day, stop); openDay(day, false); }
+    });
+    document.getElementById("startt").addEventListener("change", function (ev) {
+      if (ev.target.value) { localStorage.setItem(startKey(day), ev.target.value); openDay(day, false); }
+    });
+    var reset = document.getElementById("reset");
+    if (reset) reset.onclick = function () {
+      if (!confirm("Voltar este dia ao roteiro original?")) return;
+      localStorage.removeItem(editKey(day)); localStorage.removeItem(startKey(day)); state.sel = -1; openDay(day, false);
+    };
   }
 
   function drawDay(day, rows) {
@@ -436,6 +642,7 @@
       placed[k] = { el: el, marker: marker, nums: [r.n] };
       state.markers.push({ marker: marker, i: i, el: el });
     });
+    optionMarkers(day, rows);
   }
 
   function frameDay() {
@@ -530,12 +737,14 @@
     var m = /^#dia-(\d+)/.exec(location.hash);
     var day = m && DAYS.find(function (d) { return d.id === m[1]; });
     stopTour();
+    if (state.keepEdit) state.keepEdit = false;
+    else if (!day || day !== state.day) state.editing = false;
     if (day) openDay(day, true);
     else renderHome();
   }
   window.addEventListener("hashchange", route);
   window.addEventListener("keydown", function (ev) {
-    if (!state.day || ev.target.closest("input,textarea")) return;
+    if (!state.day || ev.target.closest("input,textarea,select")) return;
     var i = DAYS.indexOf(state.day);
     if (ev.key === "ArrowRight" && DAYS[i + 1]) location.hash = "#dia-" + DAYS[i + 1].id;
     if (ev.key === "ArrowLeft" && DAYS[i - 1]) location.hash = "#dia-" + DAYS[i - 1].id;

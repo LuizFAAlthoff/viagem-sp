@@ -145,3 +145,47 @@ h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 700; margin: 0; let
 
 #status { position: fixed; right: 16px; bottom: 34px; z-index: 3; background: var(--ink); color: #fff; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; }
 @media (max-width: 760px) { #status { bottom: calc(54vh + 12px); } }
+
+/* ---------- refeições ---------- */
+.stop.meal { background: #fff6e0; }
+.stop.meal:hover { background: #fdefc9; }
+.num.meal { background: #c98a12; }
+.flag.meal { background: #fbe7b5; color: #6d4a05; }
+
+/* ---------- edição ---------- */
+.btn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn.sm { padding: 5px 10px; font-size: 12.5px; }
+.editbar { margin: 10px 22px 0; padding: 12px; border: 1.5px dashed var(--c); border-radius: 12px; background: #fff; display: grid; gap: 8px; font-size: 13px; }
+.editbar label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.editbar input, .editbar select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.editbar select { width: 100%; }
+.hint { color: var(--muted); font-size: 12px; margin: 0; }
+.ctl { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ctl button { font: inherit; font-size: 12px; min-width: 30px; padding: 3px 7px; border-radius: 7px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+.ctl button:hover:not([disabled]) { border-color: var(--ink); }
+.ctl button[disabled] { opacity: .35; cursor: default; }
+.ctl button.del { color: #a32015; margin-left: auto; }
+.edited { color: var(--c); font-weight: 600; }
+
+/* ---------- opções fora do roteiro ---------- */
+.opts { padding: 4px 22px 8px; }
+.opts h3 { font-family: Fraunces, Georgia, serif; font-size: 20px; margin: 6px 0 2px; }
+.opts h3 small { font-family: Inter, sans-serif; font-size: 12px; color: var(--muted); font-weight: 500; }
+.optgroup { margin-top: 12px; }
+.optgroup ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
+.optitem { width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 9px; font: inherit; cursor: pointer; color: var(--ink); }
+.optitem:hover { background: var(--soft); }
+.optitem b { font-weight: 500; font-size: 13.5px; display: block; }
+.optitem small { color: var(--muted); font-size: 12px; display: block; }
+.odot { flex: none; width: 11px; height: 11px; margin-top: 4px; border-radius: 50%; background: #fff; border: 2px solid #8a8f96; }
+.odot.noloc { border-style: dashed; }
+.nearby { margin: 4px 22px 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.nearby .kicker { width: 100%; }
+.optchip { border: 1px dashed #8a8f96; background: #fff; cursor: pointer; font: inherit; font-size: 12px; }
+.optchip:hover { border-color: var(--ink); }
+.mk.opt { width: 13px; height: 13px; min-width: 0; padding: 0; background: #fff; border: 2.5px solid #7d838b; box-shadow: 0 1px 3px rgba(0,0,0,.25); font-size: 0; cursor: pointer; }
+.pop .btn { margin-top: 8px; }
+.addday { display: flex; gap: 6px; margin-top: 8px; }
+.addday select { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 4px; border: 1px solid var(--line); border-radius: 7px; }
+.addday .btn { margin-top: 0; }
+.legend i.opt { background: #fff; border: 2px solid #7d838b; }
