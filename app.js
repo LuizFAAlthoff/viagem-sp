@@ -1,0 +1,545 @@
+(function () {
+  "use strict";
+  var TRIP = window.TRIP;
+  var P = TRIP.places;
+  var DAYS = TRIP.days;
+  var panel = document.getElementById("panel");
+  var statusEl = document.getElementById("status");
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function toMin(hm) { var a = hm.split(":"); return +a[0] * 60 + +a[1]; }
+  function hhmm(m) {
+    m = Math.round(m);
+    var h = Math.floor(m / 60) % 24, mm = ((m % 60) + 60) % 60;
+    return (h < 10 ? "0" : "") + h + ":" + (mm < 10 ? "0" : "") + mm;
+  }
+  function dur(m) {
+    m = Math.round(m);
+    if (m < 60) return m + " min";
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + "h" + (r ? (r < 10 ? "0" : "") + r : "");
+  }
+  function dist(d) {
+    if (d == null) return "";
+    if (d < 1000) return Math.round(d / 10) * 10 + " m";
+    return (d / 1000).toFixed(d < 10000 ? 1 : 0).replace(".", ",") + " km";
+  }
+  function ll(key) { var c = P[key]; return c ? { lat: c[0], lng: c[1] } : null; }
+  function haversine(a, b) {
+    var R = 6371000, r = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function showStatus(t) { if (!t) { statusEl.hidden = true; return; } statusEl.textContent = t; statusEl.hidden = false; }
+
+  var MODES = {
+    foot: { icon: "🚶", label: "a pé", profile: "routed-foot", kmh: 4.5, buffer: 0 },
+    car: { icon: "🚗", label: "carro ou app", profile: "routed-car", kmh: 24, buffer: 10 },
+    bus: { icon: "🚌", label: "ônibus", profile: "routed-car", kmh: 65, buffer: 0 },
+    transit: { icon: "🚆", label: "trem e metrô", profile: null, kmh: 25, buffer: 0 }
+  };
+  var KIND_ICON = { meal: "🍽", meet: "♥", home: "⌂", hub: "↗" };
+
+  // ---------- state ----------
+  var state = { day: null, legs: {}, rows: [], markers: [], sel: -1, touring: false, gen: 0 };
+  function toggleOn(day) {
+    if (!day.toggle) return true;
+    var v = localStorage.getItem("toggle:" + day.toggle.key);
+    return v === null ? true : v === "1";
+  }
+  function activeStops(day) { return day.toggle && !toggleOn(day) ? day.alt : day.stops; }
+  function activeStart(day) { return day.toggle && !toggleOn(day) ? day.altStart : day.start; }
+
+  // ---------- routing (OSRM da FOSSGIS, com cache e plano B em linha reta) ----------
+  // Rotas já calculadas (routes.js); o servidor de rotas só é consultado para trechos novos.
+  var mem = Object.assign({}, window.ROUTES || {});
+  function legKey(a, b, mode) { return a.lat + "," + a.lng + ">" + b.lat + "," + b.lng + "|" + mode; }
+  function straight(a, b, mode) {
+    var d = haversine(a, b) * (mode === "transit" ? 1 : 1.35);
+    return { geom: [[a.lng, a.lat], [b.lng, b.lat]], dist: d, secs: d / (MODES[mode].kmh * 1000 / 3600), approx: mode !== "transit" };
+  }
+  function fetchLeg(a, b, mode) {
+    var key = legKey(a, b, mode);
+    if (mem[key]) return Promise.resolve(mem[key]);
+    var prof = MODES[mode].profile;
+    if (!prof) { mem[key] = straight(a, b, mode); return Promise.resolve(mem[key]); }
+    try {
+      var cached = localStorage.getItem("leg:" + key);
+      if (cached) { mem[key] = JSON.parse(cached); return Promise.resolve(mem[key]); }
+    } catch (e) { /* sem cache */ }
+    var url = "https://routing.openstreetmap.de/" + prof + "/route/v1/driving/" +
+      a.lng + "," + a.lat + ";" + b.lng + "," + b.lat + "?overview=full&geometries=geojson";
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, 15000);
+    return fetch(url, { signal: ctl.signal }).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (!j.routes || !j.routes.length) throw new Error("sem rota");
+      var rt = j.routes[0];
+      var leg = { geom: rt.geometry.coordinates, dist: rt.distance, secs: rt.duration, approx: false };
+      mem[key] = leg;
+      try { localStorage.setItem("leg:" + key, JSON.stringify(leg)); } catch (e) { /* cheio */ }
+      return leg;
+    }).catch(function () {
+      clearTimeout(timer);
+      return straight(a, b, mode);
+    });
+  }
+
+  // Pares de paradas com lugar no mapa, na ordem do dia.
+  function pairsOf(day) {
+    var out = [], prev = null;
+    activeStops(day).forEach(function (s) {
+      if (!s.p) return;
+      var here = ll(s.p);
+      if (prev) out.push({ a: prev, b: here, mode: s.via || day.mode, stop: s });
+      prev = here;
+    });
+    return out;
+  }
+
+  // ---------- horários ----------
+  function plan(day) {
+    var stops = activeStops(day);
+    var t = toMin(activeStart(day));
+    var prev = null, n = 0, rows = [];
+    stops.forEach(function (s) {
+      var travel = null;
+      if (s.p) {
+        var here = ll(s.p);
+        if (prev) {
+          var mode = s.via || day.mode;
+          var leg = state.legs[legKey(prev, here, mode)];
+          var mins;
+          if (s.min != null) mins = s.min;
+          else if (leg) mins = Math.ceil(leg.secs / 60 / 5) * 5 + MODES[mode].buffer;
+          else mins = Math.ceil(straight(prev, here, mode).secs / 60 / 5) * 5 + MODES[mode].buffer;
+          mins = Math.max(mins, 3);
+          travel = { mode: mode, mins: mins, dist: leg ? leg.dist : null, approx: !leg || leg.approx, loading: !leg && s.min == null && MODES[mode].profile };
+          t += mins;
+        }
+        prev = here;
+        n++;
+      } else if (s.travel) {
+        travel = { mode: null, mins: s.travel };
+        t += s.travel;
+      }
+      var wait = 0;
+      if (s.open && t < toMin(s.open)) { wait = toMin(s.open) - t; t = toMin(s.open); }
+      var arrive = t;
+      var depart = s.dur == null ? null : t + s.dur;
+      var late = s.by && arrive > toMin(s.by) ? arrive - toMin(s.by) : 0;
+      var early = s.by && !late ? toMin(s.by) - arrive : 0;
+      rows.push({ s: s, n: s.p ? n : null, travel: travel, wait: wait, arrive: arrive, depart: depart, late: late, early: early });
+      if (depart != null) t = depart;
+    });
+    return rows;
+  }
+
+  // ---------- mapa ----------
+  var map = new maplibregl.Map({
+    container: "map",
+    style: "https://tiles.openfreemap.org/styles/liberty",
+    center: [-46.66, -23.57],
+    zoom: 9.6,
+    pitch: 45,
+    bearing: -12,
+    maxPitch: 80,
+    attributionControl: { compact: true }
+  });
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+  window.__map = map;
+  var mapReady = false;
+  var popup = new maplibregl.Popup({ offset: 20, closeButton: false, maxWidth: "260px" });
+
+  function pad() {
+    var mobile = window.innerWidth <= 760;
+    return mobile
+      ? { top: 50, bottom: Math.round(window.innerHeight * 0.54) + 30, left: 30, right: 30 }
+      : { top: 70, bottom: 70, left: panel.offsetWidth + 60, right: 70 };
+  }
+
+  function onStyle() {
+    if (mapReady) return;
+    var layers = map.getStyle().layers;
+    var firstSymbol = (layers.find(function (l) { return l.type === "symbol"; }) || {}).id;
+    var demTiles = ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"];
+    try {
+      // Só sombreado de relevo: a elevação real do terreno (setTerrain) deixava a câmera "dentro" do chão
+      // ao aproximar e desalinhava os marcadores. Os prédios continuam em 3D.
+      map.addSource("dem-shade", { type: "raster-dem", tiles: demTiles, encoding: "terrarium", tileSize: 256, maxzoom: 14 });
+      map.addLayer({ id: "relevo", type: "hillshade", source: "dem-shade",
+        paint: { "hillshade-exaggeration": 0.35, "hillshade-shadow-color": "#5e4f3f", "hillshade-highlight-color": "#fffaf0" } }, firstSymbol);
+    } catch (e) { console.warn("relevo indisponível", e); }
+
+    if (!layers.some(function (l) { return l.type === "fill-extrusion"; })) {
+      var srcs = map.getStyle().sources;
+      var vec = Object.keys(srcs).find(function (k) { return srcs[k].type === "vector"; });
+      if (vec) map.addLayer({ id: "predios-3d", type: "fill-extrusion", source: vec, "source-layer": "building", minzoom: 13.5,
+        paint: { "fill-extrusion-color": "#e3d8c8", "fill-extrusion-height": ["coalesce", ["get", "render_height"], 10],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0], "fill-extrusion-opacity": 0.88 } }, firstSymbol);
+    }
+    try {
+      map.setSky({ "sky-color": "#a9cbe8", "horizon-color": "#f4ebdf", "fog-color": "#f4ebdf",
+        "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.4, "atmosphere-blend": 0.6 });
+    } catch (e) { /* versão sem céu */ }
+
+    map.addSource("rota", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "rota-borda", type: "line", source: "rota", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 5, 16, 12], "line-opacity": 0.9 } });
+    map.addLayer({ id: "rota-linha", type: "line", source: "rota", filter: ["==", ["get", "solid"], true],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3, 16, 7] } });
+    map.addLayer({ id: "rota-tracejada", type: "line", source: "rota", filter: ["==", ["get", "solid"], false],
+      layout: { "line-join": "round" },
+      paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3, 16, 6], "line-dasharray": [1.2, 1.4] } });
+
+    mapReady = true;
+    route();
+  }
+  // style.load chega antes do primeiro desenho; load é o plano B.
+  map.on("style.load", onStyle);
+  map.on("load", onStyle);
+
+  // O MapLibre posiciona o elemento do marcador com transform: o estilo visual fica num filho.
+  function markerEl(cls) {
+    var wrap = document.createElement("div");
+    var el = document.createElement("div");
+    el.className = cls;
+    wrap.appendChild(el);
+    return { wrap: wrap, el: el };
+  }
+  function clearMarkers() { state.markers.forEach(function (m) { m.marker.remove(); }); state.markers = []; popup.remove(); }
+
+  function setRoute(features) {
+    var src = mapReady && map.getSource("rota");
+    if (src) src.setData({ type: "FeatureCollection", features: features });
+  }
+
+  // O painel cobre parte do mapa: o padding fica fixo no mapa e toda câmera o respeita.
+  function applyPad() { map.setPadding(pad()); }
+  applyPad();
+  window.addEventListener("resize", function () { map.resize(); applyPad(); });
+
+  function fly(opts) {
+    opts.essential = true;
+    map.flyTo(opts);
+    return new Promise(function (res) { map.once("moveend", res); });
+  }
+
+  function frame(points, opts) {
+    if (!points.length) return Promise.resolve();
+    var b = new maplibregl.LngLatBounds();
+    points.forEach(function (p) { b.extend([p.lng, p.lat]); });
+    var cam = map.cameraForBounds(b, { maxZoom: 15.4 });
+    var zoom = cam ? cam.zoom - 0.2 : 12;
+    return fly({ center: b.getCenter(), zoom: Math.max(zoom, 3), pitch: (opts && opts.pitch) || 52, bearing: (opts && opts.bearing) || -18, duration: 1800 });
+  }
+
+  // ---------- visão geral ----------
+  function renderHome() {
+    state.day = null; state.gen++; state.touring = false;
+    document.documentElement.style.setProperty("--c", "#e0552f");
+    var h = '<div class="home"><div class="pad"><div class="kicker">Roteiro · base em Santo André</div>' +
+      "<h1>São Paulo<br>21–30 de dezembro</h1>" +
+      '<p class="lede">Clique em um dia para ver o mapa 3D com a rota e os horários sugeridos.</p></div>' +
+      '<div class="legend"><span><i></i>lugar</span><span><i class="meet"></i>amigos ou parentes</span>' +
+      '<span><i class="maybe"></i>talvez</span><span><i class="limited"></i>dia com horário limitado</span></div>' +
+      '<ul class="days">';
+    DAYS.forEach(function (d) {
+      var places = d.stops.filter(function (s) { return s.p && s.kind !== "home" && s.kind !== "hub"; }).length;
+      var stars = d.stops.filter(function (s) { return s.star; }).map(function (s) { return "★ " + s.name; });
+      var sub = d.region + " · " + (places ? places + (places > 1 ? " paradas" : " parada") + " · " : "") + (d.modeLabel || MODES[d.mode].label);
+      h += '<li><button class="day-card' + (d.limited ? " limited" : "") + '" style="--c:' + d.color + '" data-day="' + d.id + '">' +
+        '<div class="datebox"><b>' + d.id + '</b><small>' + d.wd + "</small></div>" +
+        '<div><div class="t">' + esc(d.title) + (stars.length ? ' <span style="color:#d98a1c">' + esc(stars.join(" · ")) + "</span>" : "") + "</div>" +
+        '<div class="s">' + esc(sub) + "</div></div>" +
+        '<div class="go">›</div></button></li>';
+    });
+    h += "</ul>" + footHtml() + "</div>";
+    panel.innerHTML = h;
+    panel.scrollTop = 0;
+    panel.querySelectorAll("[data-day]").forEach(function (b) {
+      b.addEventListener("click", function () { location.hash = "#dia-" + b.dataset.day; });
+    });
+
+    if (!mapReady) return;
+    clearMarkers();
+    setRoute([]);
+    var pts = [];
+    DAYS.forEach(function (d) {
+      var seen = {};
+      d.stops.forEach(function (s) {
+        if (!s.p || s.kind === "home" || seen[s.p]) return;
+        seen[s.p] = 1;
+        var c = ll(s.p); pts.push(c);
+        var me = markerEl("mk dot"), el = me.el;
+        el.style.background = d.color;
+        el.title = d.wd + " " + d.date + " · " + s.name;
+        el.addEventListener("click", function (ev) { ev.stopPropagation(); location.hash = "#dia-" + d.id; });
+        el.addEventListener("mouseenter", function () {
+          popup.setLngLat([c.lng, c.lat]).setHTML('<div class="pop"><b>' + esc(s.name) + "</b><span>" + d.wd + " " + d.date + " · clique para abrir o dia</span></div>").addTo(map);
+        });
+        el.addEventListener("mouseleave", function () { popup.remove(); });
+        state.markers.push({ marker: new maplibregl.Marker({ element: me.wrap }).setLngLat([c.lng, c.lat]).addTo(map) });
+      });
+    });
+    var sp = pts.filter(function (p) { return p.lat < -23.3; }); // a cidade; Campinas fica fora do enquadramento inicial
+    frame(sp, { pitch: 48, bearing: -12 });
+  }
+
+  function footHtml() {
+    return '<p class="foot">Horários estimados a partir das rotas do OpenStreetMap (a pé ou de carro, sem trânsito). ' +
+      "Confiram os horários de fim de ano de cada lugar antes de ir.</p>";
+  }
+
+  // ---------- dia ----------
+  function renderDay(day, keepCamera) {
+    var gen = state.gen;
+    state.day = day;
+    document.documentElement.style.setProperty("--c", day.color);
+    var rows = plan(day);
+    state.rows = rows;
+    var idx = DAYS.indexOf(day);
+    var prev = DAYS[idx - 1], next = DAYS[idx + 1];
+    var located = rows.filter(function (r) { return r.s.p; });
+    var placeCount = rows.filter(function (r) { return r.s.p && r.s.kind !== "home" && r.s.kind !== "hub"; }).length;
+    var walk = 0, drive = 0;
+    rows.forEach(function (r) { if (r.travel && r.travel.mode) { if (r.travel.mode === "foot") walk += r.travel.dist || 0; else drive += r.travel.dist || 0; } });
+    var last = rows[rows.length - 1];
+    var endT = last.depart != null ? last.depart : last.arrive;
+    var anyLate = rows.some(function (r) { return r.late; });
+    var loading = rows.some(function (r) { return r.travel && r.travel.loading; });
+
+    var h = '<div class="topbar"><button class="btn" id="back">← Todos os dias</button>' +
+      '<div class="navarrows"><button class="btn" id="prev" ' + (prev ? "" : "disabled") + ' aria-label="Dia anterior">‹</button>' +
+      '<button class="btn" id="next" ' + (next ? "" : "disabled") + ' aria-label="Próximo dia">›</button></div></div>';
+    h += '<div class="dayhead"><div class="kicker">' + day.wd + " · " + day.date + (day.limited ? " · horário limitado" : "") + "</div>" +
+      "<h2>" + esc(day.title) + "</h2>" +
+      '<div class="meta" style="color:var(--muted)">' + esc(day.region) + "</div>" +
+      '<div class="chips"><span class="chip">' + hhmm(toMin(activeStart(day))) + "–" + hhmm(endT) + "</span>" +
+      (placeCount ? '<span class="chip">' + placeCount + (placeCount > 1 ? " paradas" : " parada") + "</span>" : "") +
+      (walk > 300 ? '<span class="chip">🚶 ' + dist(walk) + "</span>" : "") +
+      (drive > 300 ? '<span class="chip">🚗 ' + dist(drive) + "</span>" : "") +
+      (anyLate ? '<span class="chip warn">horário apertado</span>' : "") +
+      (loading ? '<span class="chip">calculando rotas…</span>' : "") + "</div></div>";
+    if (day.toggle) {
+      var on = toggleOn(day);
+      h += '<div class="toggle" role="group" aria-label="' + esc(day.toggle.label) + '">' +
+        '<button data-tg="1" class="' + (on ? "on" : "") + '">' + esc(day.toggle.label) + "</button>" +
+        '<button data-tg="0" class="' + (on ? "" : "on") + '">' + esc(day.toggle.off) + "</button></div>";
+    }
+    if (day.howto) h += '<div class="howto">' + esc(day.howto) + "</div>";
+    h += '<div class="actions"><button class="btn primary" id="tour">' + (state.touring ? "■ Parar passeio" : "▶ Passeio 3D") + "</button>" +
+      '<button class="btn" id="whole">Ver o dia inteiro</button></div>';
+
+    h += '<ol class="timeline">';
+    rows.forEach(function (r, i) {
+      var s = r.s;
+      if (r.travel) {
+        var tv = r.travel;
+        if (tv.mode) {
+          var m = MODES[tv.mode];
+          h += '<li class="leg' + (tv.mode === "transit" ? " transit" : "") + (tv.approx && tv.mode !== "transit" ? " approx" : "") + '"><span></span><span class="rail"><i></i></span>' +
+            '<span class="txt">' + m.icon + " " + (tv.approx && s.min == null ? "≈ " : "") + dur(tv.mins) +
+            (tv.dist && tv.mode !== "transit" ? " · " + dist(tv.dist) : "") + " · " + m.label + (tv.loading ? " (calculando…)" : "") + "</span></li>";
+        } else {
+          h += '<li class="leg approx"><span></span><span class="rail"><i></i></span><span class="txt">≈ ' + dur(tv.mins) + " de deslocamento</span></li>";
+        }
+      }
+      if (r.wait >= 10) {
+        h += '<li class="leg"><span></span><span class="rail"><i></i></span><span class="txt wait">⏳ ' + dur(r.wait) + " livres antes da próxima parada</span></li>";
+      }
+      var kind = s.kind || "place";
+      var numCls = "num " + (s.p ? (s.maybe ? "maybe" : kind) : "noloc");
+      var numTxt = s.p ? r.n : (KIND_ICON[kind] || "•");
+      var timeHtml = s.dur === 0 ? "<b>" + hhmm(r.arrive) + "</b>" :
+        "<b>" + hhmm(r.arrive) + "</b>" + (r.depart != null ? "<span>" + hhmm(r.depart) + "</span>" : "<span>em diante</span>");
+      var flags = "";
+      if (s.maybe) flags += '<span class="flag maybe">talvez</span>';
+      if (kind === "meet") flags += '<span class="flag meet">encontro</span>';
+      if (r.late) flags += '<span class="flag late">' + dur(r.late) + " de atraso</span>";
+      var meta = [];
+      if (s.dur) meta.push(dur(s.dur));
+      if (s.open && r.wait > 0) meta.push("a partir das " + s.open);
+      if (s.by) meta.push(r.late ? "era para chegar até " + s.by : "chegar até " + s.by + (r.early ? " · folga de " + dur(r.early) : ""));
+      if (!s.p) meta.push("sem local no mapa");
+      h += '<li class="stop' + (i === state.sel ? " sel" : "") + '" data-i="' + i + '" tabindex="0">' +
+        '<div class="time">' + timeHtml + "</div>" +
+        '<div class="' + numCls + '">' + esc(numTxt) + "</div>" +
+        '<div class="body"><div class="name">' + (s.star ? '<span class="star">★</span> ' : "") + esc(s.name) + flags + "</div>" +
+        (meta.length ? '<div class="meta">' + esc(meta.join(" · ")) + "</div>" : "") +
+        (s.note ? '<div class="note">' + esc(s.note) + "</div>" : "") +
+        (s.p ? '<div class="links"><a href="https://www.google.com/maps/search/?api=1&query=' + P[s.p][0] + "," + P[s.p][1] + '" target="_blank" rel="noopener">Abrir no Google Maps ↗</a></div>' : "") +
+        "</div></li>";
+    });
+    h += "</ol>";
+    if (day.notes && day.notes.length) {
+      h += '<div class="notes">' + day.notes.map(function (n) { return "<p>" + esc(n) + "</p>"; }).join("") + "</div>";
+    }
+    h += footHtml();
+    var scroll = panel.scrollTop;
+    panel.innerHTML = h;
+    if (keepCamera) panel.scrollTop = scroll; else panel.scrollTop = 0;
+
+    document.getElementById("back").onclick = function () { location.hash = ""; };
+    if (prev) document.getElementById("prev").onclick = function () { location.hash = "#dia-" + prev.id; };
+    if (next) document.getElementById("next").onclick = function () { location.hash = "#dia-" + next.id; };
+    document.getElementById("tour").onclick = function () { state.touring ? stopTour() : tour(); };
+    document.getElementById("whole").onclick = function () { stopTour(); selectStop(-1); frameDay(); };
+    panel.querySelectorAll("[data-tg]").forEach(function (b) {
+      b.onclick = function () {
+        localStorage.setItem("toggle:" + day.toggle.key, b.dataset.tg);
+        stopTour(); state.sel = -1; openDay(day, false);
+      };
+    });
+    panel.querySelectorAll(".stop").forEach(function (li) {
+      var go = function () { stopTour(); selectStop(+li.dataset.i, true); };
+      li.addEventListener("click", function (ev) { if (ev.target.closest("a")) return; go(); });
+      li.addEventListener("keydown", function (ev) { if (ev.key === "Enter") go(); });
+    });
+
+    if (mapReady && gen === state.gen) drawDay(day, rows);
+  }
+
+  function drawDay(day, rows) {
+    clearMarkers();
+    var feats = [];
+    pairsOf(day).forEach(function (pr) {
+      var leg = state.legs[legKey(pr.a, pr.b, pr.mode)] || straight(pr.a, pr.b, pr.mode);
+      feats.push({ type: "Feature", properties: { color: day.color, solid: pr.mode !== "transit" && !leg.approx },
+        geometry: { type: "LineString", coordinates: leg.geom } });
+    });
+    setRoute(feats);
+    var placed = {};
+    rows.forEach(function (r, i) {
+      if (!r.s.p) return;
+      var c = ll(r.s.p);
+      var k = r.s.p;
+      if (placed[k]) { placed[k].nums.push(r.n); placed[k].el.textContent = placed[k].nums.join("·"); state.markers.push({ marker: placed[k].marker, i: i, el: placed[k].el }); return; }
+      var kind = r.s.kind || "place";
+      var me = markerEl("mk " + (r.s.maybe ? "maybe" : kind) + (i === state.sel ? " sel" : "")), el = me.el;
+      el.style.background = r.s.maybe ? "#fff" : (kind === "place" || kind === "meal" ? day.color : "");
+      el.textContent = r.n;
+      el.addEventListener("click", function (ev) { ev.stopPropagation(); stopTour(); selectStop(i, true); });
+      var marker = new maplibregl.Marker({ element: me.wrap }).setLngLat([c.lng, c.lat]).addTo(map);
+      placed[k] = { el: el, marker: marker, nums: [r.n] };
+      state.markers.push({ marker: marker, i: i, el: el });
+    });
+  }
+
+  function frameDay() {
+    var pts = state.rows.filter(function (r) { return r.s.p; }).map(function (r) { return ll(r.s.p); });
+    return frame(pts);
+  }
+
+  function selectStop(i, flyTo) {
+    state.sel = i;
+    panel.querySelectorAll(".stop").forEach(function (li) { li.classList.toggle("sel", +li.dataset.i === i); });
+    state.markers.forEach(function (m) { if (m.el) m.el.classList.toggle("sel", m.i === i); });
+    popup.remove();
+    if (i < 0) return Promise.resolve();
+    var li = panel.querySelector('.stop[data-i="' + i + '"]');
+    if (li) li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    var r = state.rows[i];
+    if (!r || !r.s.p) return Promise.resolve();
+    var c = ll(r.s.p);
+    var when = r.s.dur === 0 ? hhmm(r.arrive) : hhmm(r.arrive) + (r.depart != null ? "–" + hhmm(r.depart) : " em diante");
+    popup.setLngLat([c.lng, c.lat]).setHTML('<div class="pop"><b>' + esc(r.s.name) + "</b><span>" + when + "</span></div>").addTo(map);
+    if (!flyTo) return Promise.resolve();
+    var far = r.s.kind === "home" || r.s.kind === "hub" || state.day.id === "24" || state.day.id === "25";
+    return fly({ center: [c.lng, c.lat], zoom: far ? 13.5 : 16.4, pitch: 66, bearing: (map.getBearing() + 35) % 360, duration: 2600 });
+  }
+
+  // ---------- passeio 3D ----------
+  async function tour() {
+    state.touring = true;
+    var gen = state.gen;
+    var btn = document.getElementById("tour");
+    if (btn) btn.textContent = "■ Parar passeio";
+    var idxs = state.rows.map(function (r, i) { return r.s.p ? i : -1; }).filter(function (i) { return i >= 0; });
+    for (var k = 0; k < idxs.length; k++) {
+      if (!state.touring || gen !== state.gen) return;
+      await selectStop(idxs[k], true);
+      if (!state.touring || gen !== state.gen) return;
+      map.easeTo({ bearing: map.getBearing() + 40, duration: 2400, easing: function (x) { return x; } });
+      await sleep(2500);
+    }
+    stopTour();
+    selectStop(-1);
+    frameDay();
+  }
+  function stopTour() {
+    state.touring = false;
+    var btn = document.getElementById("tour");
+    if (btn) btn.textContent = "▶ Passeio 3D";
+  }
+
+  // ---------- abrir dia: desenha logo, refina quando as rotas chegam ----------
+  function openDay(day, fresh) {
+    state.gen++;
+    var gen = state.gen;
+    if (fresh) state.sel = -1;
+    var pairs = pairsOf(day);
+    pairs.forEach(function (pr) {
+      var k = legKey(pr.a, pr.b, pr.mode);
+      if (!state.legs[k] && mem[k]) state.legs[k] = mem[k];
+    });
+    renderDay(day, !fresh);
+    if (fresh && mapReady) frameDay();
+    var pending = pairs.filter(function (pr) { return !state.legs[legKey(pr.a, pr.b, pr.mode)]; });
+    if (!pending.length) { showStatus(""); return; }
+    showStatus("Calculando rotas do dia " + day.id + "…");
+    var q = pending.slice(), active = 0, done = 0, redraw = null;
+    return new Promise(function (resolve) {
+      function next() {
+        if (gen !== state.gen) { showStatus(""); return resolve(); }
+        if (!q.length && active === 0) { showStatus(""); renderDay(day, true); return resolve(); }
+        while (active < 3 && q.length) {
+          var pr = q.shift(); active++;
+          fetchLeg(pr.a, pr.b, pr.mode).then(function (pr2) {
+            return function (leg) {
+              state.legs[legKey(pr2.a, pr2.b, pr2.mode)] = leg;
+              active--; done++;
+              if (gen === state.gen) {
+                showStatus("Calculando rotas… " + done + "/" + pending.length);
+                clearTimeout(redraw);
+                redraw = setTimeout(function () { if (gen === state.gen) renderDay(day, true); }, 250);
+              }
+              next();
+            };
+          }(pr));
+        }
+      }
+      next();
+    });
+  }
+
+  // ---------- rotas por hash ----------
+  function route() {
+    var m = /^#dia-(\d+)/.exec(location.hash);
+    var day = m && DAYS.find(function (d) { return d.id === m[1]; });
+    stopTour();
+    if (day) openDay(day, true);
+    else renderHome();
+  }
+  window.addEventListener("hashchange", route);
+  window.addEventListener("keydown", function (ev) {
+    if (!state.day || ev.target.closest("input,textarea")) return;
+    var i = DAYS.indexOf(state.day);
+    if (ev.key === "ArrowRight" && DAYS[i + 1]) location.hash = "#dia-" + DAYS[i + 1].id;
+    if (ev.key === "ArrowLeft" && DAYS[i - 1]) location.hash = "#dia-" + DAYS[i - 1].id;
+    if (ev.key === "Escape") location.hash = "";
+  });
+  route();
+})();
