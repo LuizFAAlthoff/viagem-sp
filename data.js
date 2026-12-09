@@ -137,6 +137,7 @@ window.TRIP = {
     { p: "casavidro", name: "Casa de Vidro (Lina Bo Bardi)", region: "Zona Oeste", note: "Visitas com agendamento. Ponto aproximado." },
     { p: "bandeirantes", name: "Palácio dos Bandeirantes", region: "Zona Oeste" },
     { p: "morumbi", name: "Estádio do Morumbi", region: "Zona Oeste" },
+    { p: "saojudas", name: "Santuário São Judas Tadeu", region: "Zona Sul", note: "Saiu do dia 30 para dar tempo de chegar ao Tietê; fica na estação São Judas, Linha 1." },
     { p: "burlemarx", name: "Parque Burle Marx", region: "Zona Sul" },
     { p: "borbagato", name: "Estátua do Borba Gato", region: "Zona Sul" },
     { p: "largo13", name: "Largo 13 de Maio", region: "Zona Sul", note: "Pus o de Santo Amaro; há outro em Santo André." },
@@ -171,10 +172,10 @@ window.TRIP = {
     {
       id: "22", wd: "Ter", date: "22/12", title: "Centro novo", region: "República e Anhangabaú",
       mode: "foot", start: "09:00", color: "#e0552f", modeLabel: "trem, metrô e a pé",
-      howto: "Saiam de casa às 9h: a pé até a estação Santo André, trem Linha 10 até o Brás e metrô Linha 3 até Anhangabaú (cerca de 1h10).",
+      howto: "Saiam de casa às 9h: a pé até a estação Santo André, trem Linha 10 até o Brás e metrô Linha 3 até Anhangabaú.",
       stops: [
         { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
-        { p: "ouvidor63", name: "Centro Cultural Ouvidor 63", via: "transit", min: 70, dur: 45, note: "Ocupação artística: confira se há visita aberta no dia." },
+        { p: "ouvidor63", name: "Centro Cultural Ouvidor 63", via: "transit", ride: [["L10", "Santo André", "Brás"], ["L3", "Brás", "Anhangabaú"]], dur: 45, note: "Ocupação artística: confira se há visita aberta no dia." },
         { p: "anhangabau", name: "Vale do Anhangabaú", dur: 20 },
         { p: "theatro", name: "Theatro Municipal", dur: 60, note: "Há visitas guiadas em alguns horários; confira antes." },
         { p: "sesc24", name: "Almoço no Sesc 24 de Maio", kind: "meal", dur: 90, note: "Comedoria do Sesc e vista do terraço." },
@@ -184,17 +185,17 @@ window.TRIP = {
         { p: "copan", name: "Edifício Copan", dur: 30, note: "Térreo com galeria, cafés e lojas." },
         { p: "italia", name: "Edifício Itália", open: "18:00", dur: 75, note: "Vista do alto do prédio; o sol se põe por volta das 19h." },
         { name: "Jantar com amigos", kind: "meet", open: "19:30", dur: 120, travel: 20, note: "Horário livre: escolham o lugar com eles, de preferência perto do metrô." },
-        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 70, dur: 0, note: "Metrô até o Brás e trem Linha 10. O trem roda até perto da meia-noite." }
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", ride: [["L3", "República", "Brás"], ["L10", "Brás", "Santo André"]], dur: 0, note: "O trem roda até perto da meia-noite." }
       ],
       notes: ["Ordem ajustada para fechar o dia no Edifício Itália ao pôr do sol."]
     },
     {
       id: "23", wd: "Qua", date: "23/12", title: "Luz e Centro velho", region: "Luz, Centro velho e Liberdade",
       mode: "foot", start: "08:40", color: "#1f8f84", modeLabel: "trem, metrô e a pé",
-      howto: "Saiam de casa às 8h40: trem Linha 10 até o Brás e metrô até a Luz (cerca de 1h10).",
+      howto: "Saiam de casa às 8h40: trem Linha 10 direto até a Luz.",
       stops: [
         { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
-        { p: "jardimluz", name: "Jardim da Luz", via: "transit", min: 70, dur: 15 },
+        { p: "jardimluz", name: "Jardim da Luz", via: "transit", ride: [["L10", "Santo André", "Luz"]], dur: 15 },
         { p: "pinacoteca", name: "Pinacoteca", star: true, open: "10:00", dur: 120, note: "Prioridade. Fecha às terças, por isso fica na quarta." },
         { p: "luz", name: "Estação da Luz", dur: 15 },
         { p: "artesacra", name: "Museu de Arte Sacra", dur: 45 },
@@ -205,7 +206,7 @@ window.TRIP = {
         { p: "se", name: "Catedral da Sé", dur: 35 },
         { p: "liberdade", name: "Passeio pela Liberdade", dur: 75, note: "Praça da Liberdade, Rua Galvão Bueno e as lojas orientais." },
         { p: "liberdade", name: "Jantar na Liberdade", kind: "meal", dur: 75 },
-        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 65, dur: 0, note: "Metrô Linha 1 até a Sé, Linha 3 até o Brás e trem Linha 10." }
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", ride: [["L1", "Liberdade", "Sé"], ["L3", "Sé", "Brás"], ["L10", "Brás", "Santo André"]], dur: 0 }
       ],
       notes: ["A Sala São Paulo saiu para aliviar o dia (está em \"Fora do roteiro\").", "Durmam cedo: Campinas amanhã."]
     },
@@ -215,7 +216,7 @@ window.TRIP = {
       howto: "Ônibus para Campinas saem do Tietê e da Barra Funda. Comprem a passagem antes: na semana do Natal eles lotam.",
       stops: [
         { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
-        { p: "tiete", name: "Terminal Rodoviário Tietê", kind: "hub", via: "transit", min: 75, dur: 30, note: "Trem Linha 10 até o Brás, metrô Linha 3 até a Sé e Linha 1 até o Tietê." },
+        { p: "tiete", name: "Terminal Rodoviário Tietê", kind: "hub", via: "transit", ride: [["L10", "Santo André", "Luz"], ["L1", "Luz", "Tietê"]], dur: 30, note: "Cheguem com antecedência." },
         { p: "rodcampinas", name: "Rodoviária de Campinas", kind: "hub", via: "bus", min: 100, dur: 15 },
         { p: "campinas", name: "Almoço com a família", kind: "meal", dur: 90, note: "O ponto no mapa é o centro de Campinas." },
         { p: "campinas", name: "Tarde e ceia com os parentes", kind: "meet", dur: null, note: "Véspera de Natal com a família; dormem em Campinas." }
@@ -231,7 +232,7 @@ window.TRIP = {
         { p: "rodcampinas", name: "Rodoviária de Campinas", kind: "hub", dur: 30 },
         { p: "tiete", name: "Terminal Rodoviário Tietê", kind: "hub", via: "bus", min: 100, dur: 10 },
         { name: "Noite: amigos em SP", kind: "meet", open: "19:30", dur: 150, travel: 45, note: "Local a combinar; de preferência perto do metrô." },
-        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 70, dur: 0 }
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", ride: [["L1", "Tietê", "Luz"], ["L10", "Luz", "Santo André"]], dur: 0, note: "O trajeto no mapa sai do Tietê; ajustem conforme onde encontrarem os amigos." }
       ],
       notes: ["Natal: quase tudo fecha em SP. Voltem à tarde para a noite com os amigos."]
     },
@@ -254,10 +255,10 @@ window.TRIP = {
     {
       id: "27", wd: "Dom", date: "27/12", title: "Paulista aberta", region: "Paulista aberta e Bixiga",
       mode: "foot", start: "08:30", color: "#c8336a", modeLabel: "trem, metrô e a pé",
-      howto: "Saiam de casa às 8h30: trem Linha 10 até Tamanduateí e metrô Linha 2 até Brigadeiro (cerca de 1h20).",
+      howto: "Saiam de casa às 8h30: trem Linha 10 até Tamanduateí e metrô Linha 2 até Brigadeiro.",
       stops: [
         { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
-        { p: "domorione", name: "Feira do Bixiga", via: "transit", min: 80, dur: 60, note: "Antiguidades e comida, só aos domingos, na Praça Dom Orione." },
+        { p: "domorione", name: "Feira do Bixiga", via: "transit", ride: [["L10", "Santo André", "Tamanduateí"], ["L2", "Tamanduateí", "Brigadeiro"]], dur: 60, note: "Antiguidades e comida, só aos domingos, na Praça Dom Orione." },
         { p: "paulista", name: "Av. Paulista (sem carros)", dur: 30, note: "Aos domingos a avenida fecha para carros." },
         { p: "masp", name: "MASP", open: "10:00", dur: 90 },
         { name: "Almoço", kind: "meal", dur: 60, travel: 10, note: "Na Paulista ou na Bela Vista." },
@@ -267,7 +268,7 @@ window.TRIP = {
         { p: "consolacao", name: "Cemitério da Consolação", by: "17:30", dur: 30, note: "Fecha no fim da tarde." },
         { p: "augusta", name: "Rua Augusta", dur: 50 },
         { name: "Jantar com amigos", kind: "meet", open: "19:30", dur: 120, travel: 15 },
-        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 80, dur: 0, note: "Metrô Linha 2 até Tamanduateí e trem Linha 10." }
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", ride: [["L2", "Consolação", "Tamanduateí"], ["L10", "Tamanduateí", "Santo André"]], dur: 0 }
       ],
       notes: ["Domingo a Paulista fecha para carros e há feira na Praça Dom Orione.", "A Casa das Rosas saiu para o Cemitério da Consolação caber antes de fechar."]
     },
@@ -297,34 +298,35 @@ window.TRIP = {
         { p: "ipiranga", name: "Museu do Ipiranga", dur: 105 },
         { p: "independencia", name: "Parque da Independência", via: "foot", dur: 25 },
         { p: "aquario", name: "Aquário de São Paulo", via: "foot", dur: 75, note: "Confiram o último horário de entrada." },
-        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 45, dur: 0, note: "Estação Ipiranga, trem Linha 10 direto para Santo André." },
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", ride: [["L10", "Ipiranga", "Santo André"]], dur: 0, note: "Estação Ipiranga, trem Linha 10 direto para Santo André." },
         { name: "Jantar com amigos", kind: "meet", open: "20:00", dur: 120, travel: 15 }
       ],
       altStart: "09:00",
       alt: [
         { p: "casa", name: "Saída de casa", kind: "home", dur: 0 },
-        { p: "ipiranga", name: "Museu do Ipiranga", via: "transit", min: 50, open: "10:00", dur: 120, note: "Trem Linha 10 até a estação Ipiranga e 20 min a pé." },
+        { p: "ipiranga", name: "Museu do Ipiranga", via: "transit", ride: [["L10", "Santo André", "Ipiranga"]], open: "10:00", dur: 120 },
         { p: "independencia", name: "Parque da Independência", via: "foot", dur: 30 },
         { name: "Almoço", kind: "meal", dur: 60, travel: 10 },
         { p: "aquario", name: "Aquário de São Paulo", via: "foot", dur: 90 },
-        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", min: 45, dur: 0 },
+        { p: "casa", name: "Volta para casa", kind: "home", via: "transit", ride: [["L10", "Ipiranga", "Santo André"]], dur: 0 },
         { name: "Jantar com amigos", kind: "meet", open: "20:00", dur: 120, travel: 15 }
       ],
       notes: ["O zoológico ainda está em aberto: use o botão para ver o dia com ou sem ele."]
     },
     {
-      id: "30", wd: "Qua", date: "30/12", title: "Partida", region: "Ibirapuera → Congonhas", modeLabel: "carro ou app",
-      mode: "car", start: "08:30", limited: true, color: "#b3261e",
-      howto: "Com as malas, o dia é de carro ou app: o Ibirapuera e São Judas ficam no caminho de Congonhas.",
+      id: "30", wd: "Qua", date: "30/12", title: "Partida", region: "Ibirapuera → ônibus no Tietê", modeLabel: "trem, metrô e a pé",
+      mode: "foot", start: "08:15", limited: true, color: "#b3261e",
+      howto: "Ônibus às 18:30 no Terminal Tietê. Deixem as malas no guarda-volumes do terminal logo cedo e aproveitem o dia leves.",
       stops: [
-        { p: "casa", name: "Saída de casa (com bagagem)", kind: "home", dur: 0 },
-        { p: "ibirapuera", name: "Parque Ibirapuera", dur: 105 },
-        { p: "afro", name: "Museu Afro Brasil", via: "foot", open: "10:00", dur: 90 },
-        { name: "Almoço", kind: "meal", dur: 60, travel: 10 },
-        { p: "saojudas", name: "Santuário São Judas Tadeu", dur: 40 },
-        { p: "congonhas", name: "Congonhas · voo às 18:30", kind: "hub", by: "16:30", dur: 0, note: "Cheguem cerca de 2h antes do voo." }
+        { p: "casa", name: "Saída de casa (com as malas)", kind: "home", dur: 0 },
+        { p: "tiete", name: "Tietê: malas no guarda-volumes", kind: "hub", via: "transit", ride: [["L10", "Santo André", "Luz"], ["L1", "Luz", "Tietê"]], dur: 20, note: "Confiram o horário do guarda-volumes." },
+        { p: "ibirapuera", name: "Parque Ibirapuera", via: "transit", ride: [["L1", "Tietê", "Santa Cruz"], ["L5", "Santa Cruz", "AACD"]], dur: 90 },
+        { p: "afro", name: "Museu Afro Brasil", open: "10:00", dur: 90 },
+        { name: "Almoço", kind: "meal", dur: 60, travel: 10, note: "Perto do parque ou em Moema." },
+        { p: "tiete", name: "Tietê: pegar as malas", kind: "hub", via: "transit", ride: [["L5", "AACD", "Santa Cruz"], ["L1", "Santa Cruz", "Tietê"]], by: "17:45", dur: 20 },
+        { p: "tiete", name: "Ônibus às 18:30", kind: "hub", open: "18:30", dur: 0, note: "Plataforma no bilhete." }
       ],
-      notes: ["Voo às 18:30: estejam em Congonhas por volta das 16:30."]
+      notes: ["Ônibus às 18:30 no Terminal Rodoviário Tietê: estejam lá até 17:45 para pegar as malas com calma.", "O Santuário São Judas saiu para dar tempo de chegar ao Tietê."]
     }
   ]
 };

@@ -189,3 +189,10 @@ h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 700; margin: 0; let
 .addday select { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 4px; border: 1px solid var(--line); border-radius: 7px; }
 .addday .btn { margin-top: 0; }
 .legend i.opt { background: #fff; border: 2px solid #7d838b; }
+
+/* ---------- trajetos de trem e metrô ---------- */
+.leg.transit .txt { padding: 4px 0 6px; }
+.tphead { font-weight: 600; color: var(--ink); margin-bottom: 3px; }
+.tp { margin: 3px 0; line-height: 1.35; }
+.tp.ride { padding-left: 8px; border-left: 4px solid var(--lc); color: var(--ink); }
+.tp small { display: block; color: var(--muted); font-size: 11.5px; }

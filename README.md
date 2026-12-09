@@ -13,6 +13,7 @@ Depois abra http://localhost:5180. Cada dia tem endereço próprio, por exemplo 
 ## Arquivos
 
 - `data.js`: os dias, as paradas (duração, horário de abertura, prazo) e as coordenadas.
+- `transit.js`: trilhos e estações das linhas 1, 2, 3, 5 e 10, do OpenStreetMap (gere de novo com `node tools/build-transit.js`).
 - `routes.js`: rotas a pé e de carro, já calculadas pelo OSRM do OpenStreetMap.
 - `app.js`, `style.css`, `index.html`: o site, com MapLibre GL e mapas do OpenFreeMap.
 - `tools/build-routes.js`: depois de mudar paradas em `data.js`, rode `node tools/build-routes.js` para recalcular só os trechos novos.

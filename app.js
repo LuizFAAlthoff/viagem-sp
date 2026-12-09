@@ -152,16 +152,79 @@
     });
   }
 
-  // Pares de paradas com lugar no mapa, na ordem do dia.
+  // ---------- trem e metrô (trilhos e estações do OpenStreetMap, em transit.js) ----------
+  var LINES = window.TRANSIT || {};
+  function norm(t) { return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  // Cada estação é encaixada no ponto mais próximo dos trilhos e as estações ficam na ordem da linha.
+  Object.keys(LINES).forEach(function (k) {
+    var L = LINES[k], cum = [0];
+    for (var i = 1; i < L.path.length; i++) {
+      cum.push(cum[i - 1] + haversine({ lng: L.path[i - 1][0], lat: L.path[i - 1][1] }, { lng: L.path[i][0], lat: L.path[i][1] }));
+    }
+    L.cum = cum;
+    L.stations.forEach(function (st) {
+      var best = 0, bd = Infinity;
+      L.path.forEach(function (pt, i) { var d = (pt[0] - st.lng) * (pt[0] - st.lng) + (pt[1] - st.lat) * (pt[1] - st.lat); if (d < bd) { bd = d; best = i; } });
+      st.idx = best;
+    });
+    L.stations.sort(function (a, b) { return a.idx - b.idx; });
+  });
+  function station(lineKey, q) {
+    var L = LINES[lineKey]; if (!L) return null;
+    var n = norm(q);
+    return L.stations.find(function (s) { return norm(s.name) === n; }) ||
+      L.stations.find(function (s) { return norm(s.name).split(/\s+[-–]\s+/).indexOf(n) >= 0; }) ||
+      L.stations.find(function (s) { return norm(s.name).indexOf(n) >= 0; }) || null;
+  }
+  function shortName(st) { var parts = st.name.split(/\s+[-–]\s+/); return parts.length > 1 && /santo andre|tiete|liberdade/.test(norm(parts[1])) ? parts[1] : parts[0]; }
+  // Um trecho de trem/metrô entre duas estações: geometria pelos trilhos, estações no caminho e tempo.
+  function rideSeg(lineKey, fromName, toName, first) {
+    var L = LINES[lineKey], a = station(lineKey, fromName), b = station(lineKey, toName);
+    if (!L || !a || !b) return null;
+    var lo = Math.min(a.idx, b.idx), hi = Math.max(a.idx, b.idx);
+    var coords = L.path.slice(lo, hi + 1);
+    var between = L.stations.filter(function (s) { return s.idx >= lo && s.idx <= hi; });
+    if (a.idx > b.idx) { coords = coords.slice().reverse(); between = between.slice().reverse(); }
+    var dist = Math.abs(L.cum[b.idx] - L.cum[a.idx]);
+    var stops = between.length - 1;
+    var trem = L.kind === "trem";
+    var ride = Math.max(dist / ((trem ? 42 : 34) * 1000 / 60), stops * (trem ? 3 : 2));
+    var wait = first ? (trem ? 8 : 5) : (trem ? 8 : 6);
+    return { line: lineKey, L: L, from: a, to: b, coords: coords, stations: between, stops: stops, dist: dist, mins: Math.round(ride + wait), wait: wait };
+  }
+  // Trajeto completo: a pé até a primeira estação, linhas com baldeação, a pé até o destino.
+  function transitTrip(prev, here, ride) {
+    var segs = [];
+    for (var i = 0; i < ride.length; i++) {
+      var sg = rideSeg(ride[i][0], ride[i][1], ride[i][2], i === 0);
+      if (!sg) return null;
+      segs.push(sg);
+    }
+    var s0 = segs[0].from, sN = segs[segs.length - 1].to;
+    return { segs: segs, walkIn: { a: prev, b: { lat: s0.lat, lng: s0.lng } }, walkOut: { a: { lat: sN.lat, lng: sN.lng }, b: here } };
+  }
+
+  // Pares de paradas com lugar no mapa, na ordem do dia (com trem/metrô, as duas caminhadas).
   function pairsOf(day) {
     var out = [], prev = null;
     activeStops(day).forEach(function (s) {
       if (!s.p) return;
       var here = ll(s.p);
-      if (prev && (prev.lat !== here.lat || prev.lng !== here.lng)) out.push({ a: prev, b: here, mode: s.via || day.mode, stop: s });
+      if (prev && (prev.lat !== here.lat || prev.lng !== here.lng)) {
+        var trip = s.ride && transitTrip(prev, here, s.ride);
+        if (trip) {
+          out.push({ a: trip.walkIn.a, b: trip.walkIn.b, mode: "foot", stop: s, walk: true });
+          out.push({ a: trip.walkOut.a, b: trip.walkOut.b, mode: "foot", stop: s, walk: true });
+        } else out.push({ a: prev, b: here, mode: s.via || day.mode, stop: s });
+      }
       prev = here;
     });
     return out;
+  }
+  function walkMins(a, b) {
+    var leg = state.legs[legKey(a, b, "foot")];
+    var secs = leg ? leg.secs : straight(a, b, "foot").secs;
+    return { mins: Math.max(2, Math.round(secs / 60)), dist: leg ? leg.dist : null, loading: !leg };
   }
 
   // ---------- horários ----------
@@ -173,7 +236,15 @@
       var travel = null;
       if (s.p) {
         var here = ll(s.p);
-        if (prev && (prev.lat !== here.lat || prev.lng !== here.lng)) {
+        var trip = prev && s.ride && (prev.lat !== here.lat || prev.lng !== here.lng) && transitTrip(prev, here, s.ride);
+        if (trip) {
+          var wi = walkMins(trip.walkIn.a, trip.walkIn.b), wo = walkMins(trip.walkOut.a, trip.walkOut.b);
+          var total = wi.mins + wo.mins;
+          trip.segs.forEach(function (sg) { total += sg.mins; });
+          total = Math.ceil(total / 5) * 5;
+          travel = { mode: "transit", trip: trip, walkIn: wi, walkOut: wo, mins: total, loading: wi.loading || wo.loading };
+          t += total;
+        } else if (prev && (prev.lat !== here.lat || prev.lng !== here.lng)) {
           var mode = s.via || day.mode;
           var leg = state.legs[legKey(prev, here, mode)];
           var mins;
@@ -253,12 +324,30 @@
     map.addSource("rota", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addLayer({ id: "rota-borda", type: "line", source: "rota", layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 5, 16, 12], "line-opacity": 0.9 } });
-    map.addLayer({ id: "rota-linha", type: "line", source: "rota", filter: ["==", ["get", "solid"], true],
+    map.addLayer({ id: "rota-linha", type: "line", source: "rota", filter: ["all", ["==", ["get", "solid"], true], ["!=", ["get", "walk"], true]],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3, 16, 7] } });
+    map.addLayer({ id: "rota-a-pe", type: "line", source: "rota", filter: ["==", ["get", "walk"], true],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#3a3f46", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 2, 16, 4.5], "line-dasharray": [0.1, 1.8] } });
     map.addLayer({ id: "rota-tracejada", type: "line", source: "rota", filter: ["==", ["get", "solid"], false],
       layout: { "line-join": "round" },
       paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3, 16, 6], "line-dasharray": [1.2, 1.4] } });
+
+    // Trem e metrô: trilhos na cor de cada linha, estações com nome.
+    map.addSource("trilhos", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addSource("estacoes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "trilhos-borda", type: "line", source: "trilhos", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 6, 16, 13] } }, "rota-borda");
+    map.addLayer({ id: "trilhos-linha", type: "line", source: "trilhos", layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3.5, 16, 8] } }, "rota-borda");
+    map.addLayer({ id: "estacoes-ponto", type: "circle", source: "estacoes",
+      paint: { "circle-color": "#ffffff", "circle-stroke-color": ["get", "color"],
+        "circle-stroke-width": ["case", ["get", "end"], 3.5, 2.5], "circle-radius": ["case", ["get", "end"], 6.5, 4.5] } });
+    map.addLayer({ id: "estacoes-nome", type: "symbol", source: "estacoes", minzoom: 10.5,
+      layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": ["case", ["get", "end"], 13, 11.5],
+        "text-offset": [0.9, 0], "text-anchor": "left", "text-optional": true },
+      paint: { "text-color": "#1f2328", "text-halo-color": "#ffffff", "text-halo-width": 1.6 } });
 
     mapReady = true;
     route();
@@ -334,6 +423,7 @@
     if (!mapReady) return;
     clearMarkers();
     setRoute([]);
+    ["trilhos", "estacoes"].forEach(function (id) { var src = map.getSource(id); if (src) src.setData({ type: "FeatureCollection", features: [] }); });
     var pts = [];
     DAYS.forEach(function (d) {
       var seen = {};
@@ -488,7 +578,20 @@
       var s = r.s;
       if (r.travel) {
         var tv = r.travel;
-        if (tv.mode) {
+        if (tv.trip) {
+          var parts = [];
+          var first = tv.trip.segs[0], last = tv.trip.segs[tv.trip.segs.length - 1];
+          parts.push('<div class="tp walk">🚶 ' + dur(tv.walkIn.mins) + (tv.walkIn.dist ? " · " + dist(tv.walkIn.dist) : "") + " até a estação " + esc(shortName(first.from)) + "</div>");
+          tv.trip.segs.forEach(function (sg, k) {
+            var mid = sg.stations.slice(1, -1).map(function (x) { return esc(shortName(x)); });
+            parts.push('<div class="tp ride" style="--lc:' + sg.L.color + '"><b>' + (sg.L.kind === "trem" ? "🚆" : "🚇") + " " + esc(sg.L.short) + "</b> " +
+              esc(shortName(sg.from)) + " → " + esc(shortName(sg.to)) + " · " + sg.stops + (sg.stops === 1 ? " parada" : " paradas") + " · " + dur(sg.mins) +
+              (k > 0 ? " (com baldeação)" : "") +
+              (mid.length ? '<small>passa por ' + mid.join(", ") + "</small>" : "") + "</div>");
+          });
+          parts.push('<div class="tp walk">🚶 ' + dur(tv.walkOut.mins) + (tv.walkOut.dist ? " · " + dist(tv.walkOut.dist) : "") + " da estação " + esc(shortName(last.to)) + " até o destino</div>");
+          h += '<li class="leg transit"><span></span><span class="rail"><i></i></span><span class="txt"><div class="tphead">🚆 ' + dur(tv.mins) + " de trem e metrô, porta a porta" + (tv.loading ? " (calculando…)" : "") + "</div>" + parts.join("") + "</span></li>";
+        } else if (tv.mode) {
           var m = MODES[tv.mode];
           h += '<li class="leg' + (tv.mode === "transit" ? " transit" : "") + (tv.approx && tv.mode !== "transit" ? " approx" : "") + '"><span></span><span class="rail"><i></i></span>' +
             '<span class="txt">' + m.icon + " " + (tv.approx && s.min == null ? "≈ " : "") + dur(tv.mins) +
@@ -629,10 +732,26 @@
     var feats = [];
     pairsOf(day).forEach(function (pr) {
       var leg = state.legs[legKey(pr.a, pr.b, pr.mode)] || straight(pr.a, pr.b, pr.mode);
-      feats.push({ type: "Feature", properties: { color: day.color, solid: pr.mode !== "transit" && !leg.approx },
+      feats.push({ type: "Feature", properties: { color: day.color, solid: pr.mode !== "transit" && !leg.approx, walk: !!pr.walk },
         geometry: { type: "LineString", coordinates: leg.geom } });
     });
+    var rails = [], sts = [], seen = {};
+    rows.forEach(function (r) {
+      if (!r.travel || !r.travel.trip) return;
+      r.travel.trip.segs.forEach(function (sg, k) {
+        rails.push({ type: "Feature", properties: { color: sg.L.color }, geometry: { type: "LineString", coordinates: sg.coords } });
+        sg.stations.forEach(function (st, j) {
+          var key = sg.line + st.name;
+          var end = j === 0 || j === sg.stations.length - 1;
+          if (seen[key]) { if (end) seen[key].properties.end = true; return; }
+          seen[key] = { type: "Feature", properties: { color: sg.L.color, name: shortName(st), end: end }, geometry: { type: "Point", coordinates: [st.lng, st.lat] } };
+          sts.push(seen[key]);
+        });
+      });
+    });
     setRoute(feats);
+    var rs = map.getSource("trilhos"); if (rs) rs.setData({ type: "FeatureCollection", features: rails });
+    var ss = map.getSource("estacoes"); if (ss) ss.setData({ type: "FeatureCollection", features: sts });
     var placed = {};
     rows.forEach(function (r, i) {
       if (!r.s.p) return;
@@ -653,6 +772,9 @@
 
   function frameDay() {
     var pts = state.rows.filter(function (r) { return r.s.p; }).map(function (r) { return ll(r.s.p); });
+    state.rows.forEach(function (r) {
+      if (r.travel && r.travel.trip) r.travel.trip.segs.forEach(function (sg) { sg.stations.forEach(function (st) { pts.push({ lat: st.lat, lng: st.lng }); }); });
+    });
     return frame(pts);
   }
 
